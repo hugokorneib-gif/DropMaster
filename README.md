@@ -31,6 +31,13 @@ Shopify reste simulé hors environnement réel, WooCommerce utilise REST avec de
 identifiants autorisés, et Amazon/eBay/TikTok/AliExpress nécessitent des comptes
 sandbox ou test avant toute validation réelle.
 
+## Comptes locaux
+
+Sans compte configuré, l'application reste ouverte uniquement sur
+`127.0.0.1`. Dès qu'un utilisateur est créé, l'ouverture de session peut être
+forcée avec `DROPMASTER_REQUIRE_LOGIN=1`. Les mutations utilisent un cookie de
+session HttpOnly, SameSite Strict, protégé par signature locale.
+
 ## Ce que fait le Sprint 1
 
 | Module | État | Détail |

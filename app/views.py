@@ -1284,3 +1284,20 @@ def accounts_page(users: list, audit_rows: list, login_required: bool,
     <div class="card"><h2 style="margin-top:0">Journal d'audit</h2>
       <table><thead><tr><th>Date</th><th>Acteur</th><th>Action</th><th>Entité</th><th>Détail</th></tr></thead><tbody>{audit}</tbody></table></div>"""
     return layout("/accounts", "Comptes", body, msg, err)
+
+
+def login_page(err: str = "") -> str:
+    error = f'<div class="msg bad">{e(err)}</div>' if err else ""
+    body = f"""
+    <div class="card" style="max-width:420px;margin:12vh auto">
+      <div class="brand" style="font-size:18px;margin-bottom:14px">DROP<span>MASTER</span></div>
+      {error}
+      <form method="post" action="/login" class="grid">
+        <div><label>E-mail</label><input name="email" type="email" required autofocus></div>
+        <div><label>Mot de passe</label><input name="password" type="password" required></div>
+        <div><button>Se connecter</button></div>
+      </form>
+      <div class="sub" style="margin-top:12px">Accès local réservé. Aucun compte exposé sur le réseau.</div>
+    </div>"""
+    return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<title>Connexion — DROPMASTER</title><style>{CSS}</style></head><body>{body}</body></html>"""

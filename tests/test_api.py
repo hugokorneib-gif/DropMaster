@@ -154,3 +154,52 @@ def test_pages_1_0_locales(client, path, title):
     response = client.get(path)
     assert response.status_code == 200
     assert title in response.text
+
+
+def test_optional_local_login_protects_mutations(monkeypatch):
+    from app import accounts
+    from app import db
+
+    accounts.create_user(
+        "owner@example.test",
+        "Local Owner",
+        "long-password-123",
+        "owner",
+    )
+    monkeypatch.setenv("DROPMASTER_REQUIRE_LOGIN", "1")
+    with TestClient(app, base_url="http://127.0.0.1:8010") as local_client:
+        blocked = local_client.post(
+            "/stores",
+            data={
+                "name": "Blocked",
+                "channel": "woocommerce",
+                "domain": "test.example",
+            },
+            follow_redirects=False,
+        )
+        assert blocked.status_code == 401
+
+        login = local_client.post(
+            "/login",
+            data={
+                "email": "owner@example.test",
+                "password": "long-password-123",
+            },
+            follow_redirects=False,
+        )
+        assert login.status_code == 303
+        assert "dropmaster_session" in local_client.cookies
+
+        allowed = local_client.post(
+            "/stores",
+            data={
+                "name": "Allowed",
+                "channel": "woocommerce",
+                "domain": "test.example",
+            },
+            follow_redirects=False,
+        )
+        assert allowed.status_code == 303
+
+    db.execute("DELETE FROM user_sessions")
+    db.execute("DELETE FROM users")

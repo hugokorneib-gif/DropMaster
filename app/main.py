@@ -71,6 +71,12 @@ async def protect_local_mutations(request: Request, call_next):
         if (parsed.scheme != request.url.scheme
                 or parsed.netloc.casefold() != host.casefold()):
             return Response("Cross-origin mutation blocked", status_code=403)
+    if (accounts.auth_required()
+            and request.url.path not in {"/login"}
+            and not accounts.session_user(
+                request.cookies.get("dropmaster_session")
+            )):
+        return Response("Local login required", status_code=401)
     return await call_next(request)
 
 
@@ -315,6 +321,36 @@ def accounts_create_user(email: str = Form(...),
     except Exception as exc:
         return redirect("/accounts", err=f"Compte impossible : {exc}")
     return redirect("/accounts", ok="Compte local créé.")
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(err: str = ""):
+    return page(views.login_page(err))
+
+
+@app.post("/login")
+def login(email: str = Form(...), password: str = Form(...)):
+    user = accounts.authenticate(email, password)
+    if user is None:
+        return redirect("/login", err="Identifiants locaux invalides.")
+    token = accounts.issue_session(user["id"])
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(
+        "dropmaster_session",
+        token,
+        httponly=True,
+        samesite="strict",
+        secure=False,
+        max_age=12 * 60 * 60,
+    )
+    return response
+
+
+@app.post("/logout")
+def logout():
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie("dropmaster_session")
+    return response
 
 
 # ------------------------------------------------------------------ boutiques

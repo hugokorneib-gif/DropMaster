@@ -1,0 +1,341 @@
+# DROPMASTER — Sprint 1
+
+Logiciel local de gestion dropshipping. **Python + FastAPI + SQLite**, aucune donnée envoyée sur Internet (sauf le test de connexion d'une boutique, qui appelle réellement son API).
+
+## Lancer
+
+Double-clique sur **`lancer.bat`** → http://127.0.0.1:8010
+
+Ou en ligne de commande :
+
+```powershell
+python -m pip install -r requirements.txt
+python run.py
+```
+
+Sous Windows, si `python` est un alias cassé, utilise le chemin réel :
+`%LOCALAPPDATA%\Programs\Python\Python314\python.exe run.py`
+
+## Ce que fait le Sprint 1
+
+| Module | État | Détail |
+|---|---|---|
+| Dashboard | ✅ | KPI, alertes, derniers imports, dernières erreurs |
+| Boutiques | ✅ | CRUD, test de connexion réel (Shopify opérationnel, autres canaux honnêtes) |
+| Fournisseurs | ✅ | CRUD, connecteurs déclarés, clé API chiffrée |
+| Import CSV | ✅ | mapping auto ou manuel, doublons, brouillons, traçabilité ligne par ligne |
+| Tarification | ✅ | formule AutoDS `S = (C + C×M + P) / (1 − F) + K`, règles, simulateur |
+| Produits & brouillons | ✅ | liste, recalcul de prix, export Shopify |
+| Sauvegarde | ✅ | ZIP (base + clé), restauration avec filet de sécurité |
+| Erreurs & logs | ✅ | table `error_logs` + `data/logs/app.log` (rotation 5 × 2 Mo) |
+
+## Les trois exigences du Sprint 1
+
+### 1. Identifiants chiffrés
+
+- AES-256-GCM, clé 32 octets dans `data/secret.key` (droits restreints).
+- Le jeton n'est **jamais** affiché dans l'interface, ni dans un log, ni dans un export.
+- Les logs passent par `redact()` qui neutralise `shpat_…`, `Bearer …` et les JWT.
+- Variable d'environnement `DROPMASTER_KEY` possible (base64url, 32 octets) pour ne pas stocker la clé sur disque.
+
+### 2. Importations traçables et sans doublons
+
+- Chaque import crée un `import_jobs` : fichier, mapping, compteurs, état, date de fin.
+- Chaque ligne crée un `import_rows` : `created` / `updated` / `skipped_duplicate` / `error` + message.
+- Déduplication sur `(supplier_id, external_id)` **et** à l'intérieur du fichier.
+- Un réimport met à jour le coût et écrit un `price_history` seulement si le coût change.
+- Un import ne publie jamais : il crée un `draft`.
+
+### 3. Erreurs exploitables
+
+- Table `error_logs` : portée (`import`, `connector`, `pricing`, `backup`…), gravité, code, message, contexte JSON.
+- Fichier `data/logs/app.log` avec rotation.
+- Écran **Erreurs & logs** + bloc sur le dashboard.
+
+## Architecture extensible
+
+```
+app/
+  main.py          routes FastAPI
+  db.py            SQLite + schéma
+  security.py      chiffrement / masquage / redaction
+  pricing.py       moteur de prix + règles
+  importer.py      pipeline CSV
+  export.py        export Shopify
+  backup.py        sauvegarde / restauration
+  errors.py        logs fichier + base
+  views.py         rendu HTML
+  connectors/
+    store_base.py      contrat commun des boutiques
+    shopify.py         Shopify Admin API (test réel)
+    others.py          eBay / Amazon / Facebook (squelettes honnêtes)
+    supplier_base.py   contrat commun des fournisseurs + CSV / AliExpress / CJ
+    __init__.py        registre : ajouter un canal = 1 classe + 1 ligne
+```
+
+Ajouter Shopify/eBay/Amazon/AliExpress/CJ ne demande aucune réécriture du moteur : chaque connecteur implémente le même contrat et déclare ses capacités réelles.
+
+## Tests
+
+```powershell
+python -m pytest -q
+```
+
+**35 tests** : formule de référence (C=20, M=10 %, P=5, F=15 % → 31,76 €), arrondis, blocages, sélection de règles, chiffrement, non-divulgation des jetons, import/déduplication/historique, routes HTTP, sauvegarde/restauration.
+
+## Fichiers de données
+
+| Chemin | Rôle |
+|---|---|
+| `data/dropmaster.db` | base SQLite (WAL) |
+| `data/secret.key` | clé de chiffrement |
+| `data/backups/*.zip` | sauvegardes (base + clé) |
+| `data/logs/app.log` | journal applicatif |
+| `data/images/` | images locales (phase 2) |
+
+**Sauvegarde = archive ZIP.** Elle contient la clé : la traiter comme un secret.
+
+## Limites assumées du Sprint 1
+
+- Le test Shopify est réel ; eBay/Amazon renvoient honnêtement « OAuth non implémenté ».
+- Pas encore de surveillance prix/stock, commandes, tracking, IA, recherche produits (phases 2 à 6).
+- Le logiciel doit tourner pour synchroniser : PC éteint = pas de tâche.
+- `fulfilled_by_us` (payer le fournisseur à ta place) reste hors périmètre : c'est une activité réglementée, pas un module.
+
+# DROPMASTER — Sprint 2 (surveillance, synchronisation, tâches)
+
+Le Sprint 2 ajoute trois boucles indépendantes et un centre d'alertes.
+
+## Nouvelles pages
+
+| Page | Rôle |
+|---|---|
+| `/monitoring` | Surveillance fournisseurs : intervalle, seuils, prix/stock, « Vérifier maintenant » |
+| `/sync` | Synchronisation boutiques : lire, pousser, simuler, réparer, lier une annonce |
+| `/tasks` | File de tâches, priorités, tentatives, historique, exécution manuelle |
+| `/notifications` | Alertes filtrables, lecture, groupement anti-spam |
+
+## Les trois boucles (jamais mélangées)
+
+1. **Surveillance fournisseur** (3–6 h, configurable par fournisseur)
+   `supplier_products.last_checked_at` · détecte hausse/baisse, rupture, retour en stock.
+   Une erreur de lecture n'est **jamais** interprétée comme une rupture : prix et stock
+   valides sont conservés et l'incident est signalé.
+2. **Synchronisation boutique** (15–60 min, configurable par boutique)
+   `listings.remote_price/remote_stock/drift` · compare local et distant, journalise
+   l'avant/après, refuse d'écraser une modification manuelle, bloque sous la marge
+   minimale, simulation par défaut.
+3. **Réparation de connexion**
+   Se déclenche sur erreur d'authentification (`stores.status='expired'`), teste le
+   connecteur et alerte sans toucher aux prix.
+
+## Garde-fous
+
+- Un seul worker exécute les tâches à la fois (verrou global).
+- Tâche interrompue : bail (`lease_until`) expiré ou démarrage → remise en file,
+  avec compteur de tentatives et abandon après 3 essais.
+- Déduplication des notifications par `dedup_key` (fenêtre 24 h).
+- Aucune publication si prix < coût × 1,15 ou marge < minimum.
+- Le mode simulation est actif par défaut sur une nouvelle boutique.
+
+## Vérifications
+
+```powershell
+python -m pytest -q
+```
+
+239 tests passent, dont 85 tests Sprint 4.2 (scoring, couverture, fraicheur, historique, filtres) et 20 tests Sprint 4.3 (correspondance, cout livre, devises, risques, selection, fiabilite).
+(`tests/test_sprint2.py`) couvrant prix, stocks, erreurs de lecture,
+déduplication, pull/push, simulation, marge, priorités et reprise.
+
+## Limites honnêtes
+
+- La surveillance d'un fournisseur CSV lit un instantané local
+  `data/supplier_snapshots/<id>.csv` (colonnes `external_id;cost;shipping;stock`).
+  Il n'y a pas de scraping en arrière-plan.
+- La synchronisation réelle exige un jeton Shopify valide ; sans jeton, seule la
+  simulation et les tests avec transport simulé fonctionnent.
+- Le PC doit rester allumé : l'ordonnanceur est un thread local.
+
+# DROPMASTER — Sprint 3 (commandes et fulfillment semi-automatique)
+
+## Nouvelles pages
+
+| Page | Rôle |
+|---|---|
+| `/orders` | Centre de commandes : KPI, filtres, import Shopify, historique |
+| `/orders/{id}` | Fiche détaillée : articles, variantes, coûts, bénéfice, adresse, fournisseurs, suivi, historique |
+
+## Import Shopify
+
+- Commandes récentes (curseur `since_id`) et import complet de l'historique.
+- Synchronisation périodique (15 min par défaut, tâche `order_sync`).
+- Plusieurs produits par commande, variantes, SKU, taxes, réductions.
+- Détection des annulations et remboursements distants.
+- **Anti-doublon** : contrainte `UNIQUE(store_id, external_order_id)`.
+- Les coordonnées de livraison sont chiffrées en AES-256-GCM
+  (`orders.shipping_address_enc`) et ne sont jamais écrites dans les logs.
+
+## Fulfillment semi-automatique
+
+1. L'utilisateur clique « Préparer la commande fournisseur ».
+2. Le moteur associe les variantes (mapping ou SKU), retrouve les fournisseurs,
+   vérifie stock et prix, calcule le coût réel estimé.
+3. Un brouillon `supplier_orders` + `fulfillments` est créé **sans contacter
+   le fournisseur**.
+4. Validation humaine explicite (`awaiting_validation` → `approved`).
+5. L'utilisateur passe lui-même la commande chez le fournisseur, puis enregistre
+   la référence. Le mode simulation est proposé et **aucun paiement n'est effectué**.
+6. Le suivi est saisi puis envoyé à Shopify via l'API officielle
+   (`POST /fulfillments.json`), avec anti-doublon sur `shopify_fulfillment_id`.
+
+## Statuts séparés
+
+- Commande client : `pending`, `ordered`, `shipped`, `delivered`, `cancelled`,
+  `refunded`, `error`.
+- Commande fournisseur : `draft`, `awaiting_validation`, `approved`, `submitted`,
+  `confirmed`, `shipped`, `delivered`, `cancelled`, `failed`.
+- Aucun statut fournisseur n'est réutilisé comme statut client.
+
+## Nouvelles tables
+
+`order_sync_cursors`, `variant_mappings`, `fulfillment_items`, `supplier_orders`,
+`supplier_order_events`, `order_status_history` (+ colonnes ajoutées à `orders`,
+`order_items`, `fulfillments`).
+
+## Gestion des erreurs
+
+Produit fournisseur introuvable, variante non associée, fournisseur indisponible,
+prix modifié, stock insuffisant, adresse incomplète, commande déjà traitée,
+tracking invalide, annulation après préparation : la commande passe en
+`review_required` et reste en attente. Rien n'est traité silencieusement.
+
+## Garanties anti-doublon
+
+- `orders(store_id, external_order_id)` unique.
+- `supplier_orders.idempotency_key` unique (`so:<order>:<supplier>`).
+- `fulfillments.idempotency_key` unique (`ful:<order>:<supplier>`).
+- `order_items(order_id, external_item_id)` unique.
+- Tracking : si `shopify_fulfillment_id` existe, aucun second appel réseau.
+- Enregistrement fournisseur : une commande déjà `submitted` est renvoyée telle
+  quelle, sans seconde écriture.
+
+## Limites honnêtes
+
+- L'import réel exige un jeton Shopify valide ; les tests utilisent un transport HTTP simulé.
+- Aucune API de commande fournisseur officielle n'est intégrée : la commande est
+  passée manuellement, le logiciel n'enregistre que la référence.
+- eBay et WooCommerce sont prévus par l'architecture des connecteurs, pas encore
+  implémentés pour les commandes.
+
+# DROPMASTER — Sprint 3.1 (Shopify GraphQL)
+
+Le connecteur Shopify n'utilise plus l'API REST (legacy) : un seul endpoint,
+`POST /admin/api/{version}/graphql.json`.
+
+| Opération | Requête / mutation |
+|---|---|
+| Connexion | `shop { name currencyCode myshopifyDomain }` |
+| Portées | `currentAppInstallation { accessScopes { handle } }` |
+| Produits | `products(first, after)` + pagination curseur |
+| Prix | `productVariantsBulkUpdate` avec `@idempotent` |
+| Stock | `inventorySetQuantities` avec `changeFromQuantity` (CAS) |
+| Commandes | `orders(first, after, query, sortKey: ID)` |
+| Fulfillment | `fulfillmentCreate` |
+| Suivi | `fulfillmentTrackingInfoUpdate` |
+
+- Version par défaut `2026-10`, configurable via `SHOPIFY_API_VERSION`.
+- Les erreurs GraphQL (HTTP 200 + `errors[]`) sont levées explicitement.
+- `THROTTLED`, `ACCESS_DENIED` et `userErrors` ne produisent jamais de faux succès.
+- Les portées manquantes sont affichées après un test de connexion.
+- Le jeton n'est jamais présent dans le corps de requête ni dans les logs.
+- Les montants Shopify sont convertis en `Decimal` avant stockage.
+
+## Vérification
+
+`DEVELOPMENT_STATUS.md` distingue **réel**, **simulé** et **non connecté**.
+Les appels Shopify restent **simulés** tant qu'aucun jeton réel n'a été validé.
+
+# DROPMASTER — Sprint 3.1.1 (corrections Shopify GraphQL)
+
+- `inventorySetQuantities` : `ignoreCompareQuantity` supprimé, CAS uniquement
+  via `changeFromQuantity`. `CHANGE_FROM_QUANTITY_STALE` est remonté comme
+  conflit explicite.
+- `@idempotent` conservé **uniquement** sur `inventorySetQuantities`, où il est
+  documenté. Prix et fulfillments utilisent un registre local durable
+  (`external_operations`) : empreinte, bail, état et vérification distante.
+- Timeout après envoi : état `uncertain`, aucun retry aveugle. Le prix est
+  relu, le fulfillment est recherché ; sinon la commande passe en
+  `review_required`.
+- Portées d'expédition corrigées : une seule des trois portées
+  `write_*_fulfillment_orders` suffit, en plus de `read_orders`.
+  `fulfill_and_ship_orders` est signalée séparément.
+- Historique commandes : `read_all_orders` distingue import étendu et import
+  limité aux 60 jours. Un import partiel est explicitement annoncé.
+- `DEVELOPMENT_STATUS.md` mis à jour ; 219 tests passent.
+
+# DROPMASTER — Sprint 4.4 (Trending Intelligence Engine)
+
+- Dashboard `/research/trending`, fiches, catégories, watchlists et import.
+- Observations tracées par métrique, unité, devise, source, période et confiance.
+- Croissances 24 h, 7 j, 30 j, 90 j, accélération, ralentissement et volatilité.
+- Lifecycle déterministe avec hystérésis, snapshots, transitions et explications.
+- Conversion vers Product Finder, Product Scoring et Supplier Intelligence.
+- Alertes locales dédupliquées via le moteur de notifications existant.
+- Aucune API de tendance externe n'est déclarée connectée.
+
+# DROPMASTER — Sprint 4.2 (Product Scoring Engine)
+
+- Moteur de scoring déterministe et versionné (`ENGINE_VERSION = 1.0.0`),
+  pondérations officielles stockées en base.
+- Six sous-scores : demande, rentabilité, concurrence, fournisseur,
+  livraison, potentiel publicitaire. Chaque sous-score peut être `null`.
+- Couverture pondérée : à moins de 50 %, aucun score numérique ; au-delà,
+  score renormalisé sur les critères disponibles, signalé comme partiel.
+- Confiance = fiabilité des sources × fraîcheur (paliers 7/30/90/180 jours).
+- Historique des scores, explication des changements, alertes au-delà de
+  5 points, détection des scores obsolètes.
+- Interface `/research/scoring` : score, sous-scores, poids, confiance,
+  fraîcheur, couverture, données manquantes, historique.
+- Filtres score minimum/maximum, confiance minimum, données périmées,
+  couverture insuffisante ; comparaison de produits.
+- Protection anti-fusion : un titre proche avec identifiant, catégorie ou
+  niche différent ne fusionne pas automatiquement.
+- Aucune donnée inventée : sans observation vérifiée, le critère reste
+  « Non vérifié ».
+- **239 tests passent** ; migration additive testee sur une base anterieure.
+- Un score reste un indicateur de recherche, jamais une garantie de ventes.
+
+
+# DROPMASTER - Sprint 4.3 (Supplier Intelligence Engine)
+
+- Decouverte fournisseur dans le catalogue local, les imports CSV et les
+  saisies manuelles. AliExpress reste assiste ; CJ, Amazon, Alibaba et l'API
+  generique restent explicitement **non connectes**.
+- Correspondance par GTIN/EAN/UPC, SKU, identifiant source, titre, marque,
+  categorie, image, dimensions, caracteristiques et variantes. Un titre seul
+  ne suffit jamais ; une correspondance incertaine exige une validation
+  humaine ; des variantes incompatibles bloquent la fusion automatique.
+- Cout livre = prix produit + port + frais obligatoires **connus**. Un port,
+  des frais ou un taux de change inconnus restent exclus et signales : une
+  offre incomplete ne peut pas etre declaree la moins chere.
+- Conversion uniquement avec un taux saisi manuellement, source et date.
+- Comparaison multi-offres : prix, port, cout livre, devise, provenance,
+  delai, stock, MOQ, note, avis, variantes, date d'observation, confiance,
+  fraicheur.
+- Historique des prix et disponibilites (`supplier_price_observations`) avec
+  empreinte anti-doublon ; delais reels seulement s'ils sont observes.
+- Risques dedupliques : hausse de prix, ruptures repetees, delais en hausse,
+  note en baisse, fournisseur inactif, donnees obsoletes, variantes retirees.
+- Recherche d'alternatives parmi les offres completes et en stock.
+- Selection manuelle : devis enregistre, variantes associees, autres offres
+  conservees, historique des selections remplacees.
+- Supplier Reliability Score versionne, distinct du score produit, avec seuil
+  de couverture de 50 % et explication des criteres manquants.
+- Routes : `/research/suppliers`, `/research/suppliers/{id}`,
+  `/research/{id}/suppliers`, `/research/suppliers/compare`,
+  `/research/suppliers/watchlist`.
+- **Aucune commande et aucun paiement automatiques** : la selection alimente
+  la recherche et le brouillon, jamais le fournisseur.
+- **239 tests passent** ; migration additive testee sur une copie de base
+  anterieure. Shopware et Shopify restent simules.

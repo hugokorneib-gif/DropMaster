@@ -1,0 +1,17 @@
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+.venv/
+venv/
+*.key
+*.pem
+*.p12
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log

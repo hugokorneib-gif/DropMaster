@@ -57,14 +57,19 @@ Pour exécuter le test réel Shopify dans GitHub Actions:
 7. Dans GitHub: **Settings > Secrets and variables > Actions**, ajouter:
    - `SHOPIFY_TEST_DOMAIN`
    - `SHOPIFY_TEST_TOKEN`
-8. Lancer ou refaire le workflow **DropMaster CI**.
+8. Pour un test réel depuis GitHub, lancer **DropMaster CI** manuellement et
+   activer l'option `run_shopify_real`. Les tests unitaires automatiques ne
+   nécessitent pas les credentials.
 
 Ne jamais coller le jeton dans le dépôt, dans le README, dans un commit ou dans
-ce chat. Sans ces deux secrets, `tests/test_external_real.py` reste
-explicitement ignoré.
+ce chat. Les runners GitHub hébergés ont des IP de sortie dynamiques; si l'app
+Shopify utilise une IP allowlist, lance plutôt `.\scripts\test-shopify.ps1`
+depuis une machine autorisée. Le script demande le jeton sans l'afficher et
+l'efface de l'environnement du processus après le test.
 
 Référence officielle Shopify:
 https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens
+https://shopify.dev/docs/apps/build/dev-dashboard/ip-allowlist
 
 ## Ce que fait le Sprint 1
 

@@ -89,7 +89,8 @@ def test_donnees_manquantes_non_inventees():
     assert item["currency"] is None
     latest = research.latest_values(item["id"])
     assert "cost" not in latest
-    detail = TestClient(app).get(f"/research/{item['id']}")
+    detail = TestClient(app, base_url="http://127.0.0.1:8010").get(
+        f"/research/{item['id']}")
     assert detail.status_code == 200
     assert "Non vérifié" in detail.text
 
@@ -372,7 +373,7 @@ def test_creation_brouillon_idempotente():
 # Interface HTTP
 # --------------------------------------------------------------------------
 def test_pages_recherche_http():
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8010")
     for path in ("/research", "/research/finder", "/research/import",
                  "/research/template.csv"):
         response = client.get(path)

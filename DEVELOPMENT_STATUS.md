@@ -1,6 +1,6 @@
 # DROPMASTER — État du développement
 
-Dernière mise à jour : Sprint 4.3 (Supplier Intelligence Engine).
+Dernière mise à jour : Sprint 0 — Reliability Foundation (version 0.4.4).
 Ce fichier distingue explicitement trois états : **réel**, **simulé**, **non connecté**.
 Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
 
@@ -18,12 +18,12 @@ Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
 
 | Module | État | Preuve |
 |---|---|---|
-| Base SQLite, migrations additives | Réel | `db.init_db()` + tests, migration testée sur copie de base Sprint 3 |
+| Base SQLite, migrations additives | Réel | `PRAGMA user_version=1`, migration 0→1 testée sur copie d'une sauvegarde |
 | Chiffrement AES-256-GCM, `redact()` | Réel | tests Sprint 1 |
-| Sauvegarde / restauration | Réel | tests Sprint 1 |
+| Sauvegarde / restauration | Réel | API SQLite backup, restauration sur copie, intégrité et clé vérifiées |
 | Tarification `resolve_price`, marges | Réel | tests Sprint 1 |
 | Notifications, déduplication | Réel | tests Sprint 1–4.1 |
-| Moteur de tâches, bail, reprise | Réel | tests Sprint 2 |
+| Moteur de tâches, bail, reprise | Réel | résultats typés, planification persistante, exécution ciblée et reprise testées |
 | Registre d'idempotence locale | Réel | `external_operations`, tests Sprint 3.1.1 |
 
 ## Boutiques
@@ -233,7 +233,7 @@ cd dropmaster
 & "C:\Users\law\AppData\Local\Programs\Python\Python314\python.exe" -m pytest -q
 ```
 
-Dernier résultat connu : **248 tests passent**.
+Résultat à la livraison du Sprint 4.4 : **248 tests passent**.
 
 ## Limites explicites
 
@@ -275,4 +275,31 @@ Routes réelles :
 `/research/trending/categories`, `/research/trending/watchlist`,
 `/research/trending/import`.
 
-Vérification locale actuelle : **248 tests passent**.
+Vérification à la livraison du Sprint 4.4 : **248 tests passent**.
+
+## Sprint 0 — Reliability & Engineering Foundation
+
+| Sujet | État | Preuve |
+|---|---|---|
+| Version applicative | Réel | `app.__version__ = 0.4.4`, FastAPI et `/api/health` synchronisés |
+| Version SQLite | Réel | `user_version=1`; copie de l'archive 0 migrée, données préservées |
+| Sauvegarde / restauration | Réel | archive protégée, restauration d'essai, 32 octets de clé identiques, intégrité OK |
+| Hystérésis Trending | Réel | compteur persistant, candidats interrompus/remplacés et transitions testés |
+| Planification Trending | Réel | 240 min (recalcul), 60 min (watchlists), prochaine échéance persistée |
+| Tâches | Réel | statuts `success/partial/failed/skipped_no_source/uncertain`; exécution exacte par ID |
+| Protection locale | Réel | hôte loopback + Origin/Referer/Sec-Fetch-Site sur mutations |
+| Pagination | Réel | pages serveur de 50 produits et annonces; recherches Sync limitées |
+| Sources de tendance externes | Non connecté | aucune source distante autorisée/validée |
+
+Mesures SQL faites exclusivement sur une base temporaire, avec récupération
+complète avant et page de 50 après :
+
+| Taille | Produits : avant → après | Sync : 200 → 50 |
+|---:|---:|---:|
+| 1 000 | 5,84 ms → 4,64 ms | 4,60 ms → 4,66 ms |
+| 5 000 | 11,19 ms → 4,99 ms | 5,00 ms → 4,87 ms |
+| 10 000 | 18,08 ms → 6,35 ms | 5,63 ms → 5,36 ms |
+
+Suite complète : **265 tests réussis**. La base réelle n'a pas été migrée
+pendant cette vérification ; la migration a été exécutée sur une copie de
+l'archive protégée.

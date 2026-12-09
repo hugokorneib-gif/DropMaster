@@ -18,11 +18,61 @@ from .errors import log_error
 
 MAX_ATTEMPTS = 3
 LEASE_MINUTES = 15
+SCHEDULED_TASKS = {"trend_refresh": 60, "trend_watchlist_scan": 65}
 _lock = threading.Lock()
 
 
 class TaskFailed(Exception):
     pass
+
+
+RESULT_STATUSES = {
+    "success", "partial", "failed", "skipped_no_source", "uncertain",
+}
+
+
+def _result_status(report, kind: str) -> str:
+    if report is None:
+        return "failed"
+    if isinstance(report, dict):
+        explicit = report.get("result_status")
+        if explicit in RESULT_STATUSES:
+            return explicit
+        if report.get("uncertain"):
+            return "uncertain"
+        errors = int(report.get("errors") or 0)
+        if errors:
+            progress = any(
+                int(report.get(field) or 0) > 0
+                for field in ("analysed", "created", "updated", "checked",
+                              "pulled", "pushed", "imported", "processed"))
+            return "partial" if progress else "failed"
+        if report.get("ok") is False:
+            return "failed"
+        state = report.get("state")
+        if state in RESULT_STATUSES:
+            return state
+        if state == "done":
+            return "success"
+        if kind == "trend_refresh" and int(report.get("products") or 0) == 0:
+            return "skipped_no_source"
+        return "success" if report.get("ok") is True else "failed"
+
+    explicit = getattr(report, "result_status", None)
+    if explicit in RESULT_STATUSES:
+        return explicit
+    if getattr(report, "uncertain", False):
+        return "uncertain"
+    errors = int(getattr(report, "errors", 0) or 0)
+    if errors:
+        progress = any(
+            int(getattr(report, field, 0) or 0) > 0
+            for field in ("analysed", "created", "updated", "checked",
+                          "pulled", "pushed", "imported", "processed"))
+        return "partial" if progress else "failed"
+    if getattr(report, "ok", None) is False:
+        return "failed"
+    return "success" if getattr(report, "ok", None) is True else "failed"
 
 
 def _now_iso() -> str:
@@ -83,6 +133,29 @@ def claim_next():
             (row["id"],),
         ).rowcount
         conn.commit()
+        if not updated:
+            return None
+        claimed = dict(row)
+        claimed["state"] = "running"
+        return claimed
+
+
+def _claim_task(task_id: int):
+    with closing(db.connect()) as conn, conn:
+        row = conn.execute(
+            """SELECT * FROM tasks
+               WHERE id = ? AND state = 'queued'
+                 AND (run_after IS NULL OR run_after <= datetime('now'))""",
+            (task_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        updated = conn.execute(
+            """UPDATE tasks SET state = 'running', started_at = datetime('now'),
+                      lease_until = datetime('now', '+%d minutes')
+               WHERE id = ? AND state = 'queued'""" % LEASE_MINUTES,
+            (task_id,),
+        ).rowcount
         if not updated:
             return None
         claimed = dict(row)
@@ -151,10 +224,71 @@ def plan_due_tasks() -> dict:
     for store in orders.stores_due_orders():
         if enqueue("order_sync", "store", store["id"], priority=25):
             order_stores += 1
-    trend_refresh = 1 if enqueue("trend_refresh", priority=60) else 0
-    watchlist_scan = 1 if enqueue("trend_watchlist_scan", priority=65) else 0
+    trend_refresh = int(_plan_scheduled_task("trend_refresh"))
+    watchlist_scan = int(_plan_scheduled_task("trend_watchlist_scan"))
     return {"suppliers": suppliers, "stores": stores, "orders": order_stores,
             "trends": trend_refresh, "trend_watchlists": watchlist_scan}
+
+
+def _plan_scheduled_task(kind: str) -> bool:
+    priority = SCHEDULED_TASKS[kind]
+    with closing(db.connect()) as conn, conn:
+        schedule = conn.execute(
+            """SELECT interval_minutes FROM task_schedules
+               WHERE kind = ? AND enabled = 1
+                 AND next_run_at <= datetime('now')""",
+            (kind,),
+        ).fetchone()
+        if schedule is None:
+            return False
+        advanced = conn.execute(
+            """UPDATE task_schedules
+               SET next_run_at = datetime('now', printf('+%d minutes', interval_minutes)),
+                   updated_at = datetime('now')
+               WHERE kind = ? AND enabled = 1
+                 AND next_run_at <= datetime('now')""",
+            (kind,),
+        )
+        if advanced.rowcount != 1:
+            return False
+        queued = conn.execute(
+            """SELECT 1 FROM tasks WHERE kind = ?
+               AND state IN ('queued','running') LIMIT 1""",
+            (kind,),
+        ).fetchone()
+        if queued:
+            return False
+        payload = json.dumps({"max_attempts": MAX_ATTEMPTS,
+                              "scheduled": True})
+        conn.execute(
+            """INSERT INTO tasks(kind, priority, state, attempts, run_after, payload)
+               VALUES (?, ?, 'queued', 0, datetime('now'), ?)""",
+            (kind, priority, payload),
+        )
+        return True
+
+
+def list_schedules() -> list[dict]:
+    return [dict(row) for row in db.query(
+        "SELECT * FROM task_schedules ORDER BY kind")]
+
+
+def update_schedule(kind: str, interval_minutes: int) -> None:
+    if kind not in SCHEDULED_TASKS:
+        raise ValueError("type de tâche planifiée inconnu")
+    interval = int(interval_minutes)
+    if interval < 1 or interval > 10080:
+        raise ValueError("l'intervalle doit être compris entre 1 et 10080 minutes")
+    if not db.one("SELECT 1 FROM task_schedules WHERE kind = ?", (kind,)):
+        raise ValueError("planification introuvable")
+    db.execute(
+        """UPDATE task_schedules
+           SET interval_minutes = ?,
+               next_run_at = datetime('now', printf('+%d minutes', ?)),
+               updated_at = datetime('now')
+           WHERE kind = ?""",
+        (interval, interval, kind),
+    )
 
 
 # --------------------------------------------------------------------------
@@ -179,20 +313,24 @@ def execute_pending(limit: int = 5) -> list[dict]:
 
 def run_task(task_id: int, *, reset_attempts: bool = True) -> dict:
     """Exécution manuelle (bouton). Remet la tâche en file si besoin."""
-    task = db.one("SELECT * FROM tasks WHERE id = ?", (task_id,))
-    if task is None:
-        raise ValueError("tâche inconnue")
-    db.execute(
-        """UPDATE tasks SET state = 'queued', run_after = datetime('now'),
-                  last_error = NULL, attempts = ?, finished_at = NULL
-           WHERE id = ?""",
-        (0 if reset_attempts else task["attempts"], task_id),
-    )
     with _lock:
-        claimed = claim_next()
-    if claimed is None:
-        return {"skipped": "aucune tâche exécutable"}
-    return _execute(claimed)
+        task = db.one("SELECT * FROM tasks WHERE id = ?", (task_id,))
+        if task is None:
+            raise ValueError("tâche inconnue")
+        if task["state"] == "running":
+            return {"task_id": task_id, "state": "skipped",
+                    "message": "tâche déjà en cours"}
+        db.execute(
+            """UPDATE tasks SET state = 'queued', run_after = datetime('now'),
+                      last_error = NULL, result_status = NULL, attempts = ?,
+                      finished_at = NULL WHERE id = ?""",
+            (0 if reset_attempts else task["attempts"], task_id),
+        )
+        claimed = _claim_task(task_id)
+        if claimed is None:
+            return {"task_id": task_id, "state": "skipped",
+                    "message": "tâche non exécutable"}
+        return _execute(claimed)
 
 
 def _execute(task: dict) -> dict:
@@ -201,18 +339,43 @@ def _execute(task: dict) -> dict:
     kind = task["kind"]
     try:
         report = _dispatch(kind, task)
-        ok = getattr(report, "ok", True)
         message = _message(report)
-        if not ok:
+        result_status = _result_status(report, kind)
+        if result_status == "failed":
             raise TaskFailed(message or "opération en échec")
+        duration = int((time.monotonic() - started) * 1000)
+        if result_status == "uncertain":
+            attempts = int(task["attempts"] or 0) + 1
+            db.execute(
+                """UPDATE tasks SET state = 'failed', attempts = ?,
+                          finished_at = datetime('now'), lease_until = NULL,
+                          last_error = ?, result_status = 'uncertain'
+                   WHERE id = ?""",
+                (attempts, message or "résultat incertain", task["id"]),
+            )
+            log_error("task", f"{kind} #{task['id']}: résultat incertain",
+                      severity="warning", code="TASK_UNCERTAIN",
+                      context={"task_id": task["id"]})
+            _log_run(task, "failed", message, duration,
+                     result_status="uncertain")
+            return {"task_id": task["id"], "state": "uncertain",
+                    "result_status": "uncertain", "message": message}
         state = "simulated" if getattr(report, "simulation", False) else "done"
         db.execute(
             """UPDATE tasks SET state = 'done', finished_at = datetime('now'),
-                      lease_until = NULL, last_error = NULL WHERE id = ?""",
-            (task["id"],),
+                      lease_until = NULL, last_error = ?, result_status = ?
+               WHERE id = ?""",
+            (message if result_status == "partial" else None,
+             result_status, task["id"]),
         )
-        _log_run(task, state, message, int((time.monotonic() - started) * 1000))
-        return {"task_id": task["id"], "state": "done", "message": message}
+        if result_status == "partial":
+            log_error("task", f"{kind} #{task['id']}: exécution partielle",
+                      severity="warning", code="TASK_PARTIAL",
+                      context={"task_id": task["id"]})
+        _log_run(task, state, message, duration, result_status=result_status)
+        return {"task_id": task["id"], "state": result_status,
+                "task_state": "done", "result_status": result_status,
+                "message": message}
     except Exception as exc:
         duration = int((time.monotonic() - started) * 1000)
         attempts = int(task["attempts"] or 0) + 1
@@ -221,7 +384,8 @@ def _execute(task: dict) -> dict:
         if attempts >= max_attempts:
             db.execute(
                 """UPDATE tasks SET state = 'failed', attempts = ?, finished_at = datetime('now'),
-                          lease_until = NULL, last_error = ? WHERE id = ?""",
+                          lease_until = NULL, last_error = ?,
+                          result_status = 'failed' WHERE id = ?""",
                 (attempts, error, task["id"]),
             )
             notifications.notify(
@@ -237,15 +401,16 @@ def _execute(task: dict) -> dict:
             db.execute(
                 """UPDATE tasks SET state = 'queued', attempts = ?,
                           run_after = datetime('now', ?), last_error = ?,
-                          started_at = NULL, lease_until = NULL WHERE id = ?""",
+                          started_at = NULL, lease_until = NULL,
+                          result_status = 'failed' WHERE id = ?""",
                 (attempts, f"+{backoff} minutes", error, task["id"]),
             )
         log_error("task", f"{kind} #{task['id']}: {exc}", code="TASK_FAIL",
                   context={"task_id": task["id"], "attempts": attempts,
                            "trace": traceback.format_exc(limit=3)})
-        _log_run(task, "failed", error, duration)
+        _log_run(task, "failed", error, duration, result_status="failed")
         return {"task_id": task["id"], "state": "failed", "message": error,
-                "attempts": attempts}
+                "result_status": "failed", "attempts": attempts}
 
 
 def _dispatch(kind: str, task: dict):
@@ -317,13 +482,14 @@ def _message(report) -> str:
     return ""
 
 
-def _log_run(task: dict, state: str, message: str, duration_ms: int) -> None:
+def _log_run(task: dict, state: str, message: str, duration_ms: int,
+             *, result_status: str | None = None) -> None:
     db.execute(
         """INSERT INTO task_runs(task_id, kind, target_type, target_id, state,
-                                 message, duration_ms)
-           VALUES (?,?,?,?,?,?,?)""",
+                                 result_status, message, duration_ms)
+           VALUES (?,?,?,?,?,?,?,?)""",
         (task["id"], task["kind"], task.get("target_type"), task.get("target_id"),
-         state, (message or "")[:900], duration_ms),
+         state, result_status, (message or "")[:900], duration_ms),
     )
 
 

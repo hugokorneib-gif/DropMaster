@@ -1,5 +1,7 @@
 # DROPMASTER - contexte permanent du projet
 
+Version applicative : `0.4.4` (source unique : `app/__init__.py`).
+
 ## Architecture
 
 - Python 3.14 / FastAPI / SQLite / HTML serveur / JavaScript minimal.
@@ -38,6 +40,25 @@
 - Orchestration : `app/research/trend_service.py`.
 - Interface : `app/research/trend_views.py` et routes `/research/trending*`.
 - Tests : `tests/test_sprint44.py`.
+
+## Sprint 0 — Reliability Foundation
+
+- Git local initialisé sur `reliability-foundation`; aucune remote GitHub
+  configurée. `data/`, clés, `.env`, logs et sauvegardes sont ignorés.
+- L'archive SQLite protégée a été restaurée sur copie temporaire et sa clé
+  comparée exactement ; `integrity_check=ok`.
+- `PRAGMA user_version` est géré par une migration additive 0→1. La migration
+  a été testée sur une copie de l'archive, sans toucher la base réelle.
+- Le candidat d'hystérésis Trending est stocké avec son compteur de
+  confirmations dans `trend_products`.
+- Les tâches Trending ont des prochaines exécutions persistées : recalcul
+  toutes les 240 minutes et scan des watchlists toutes les 60 minutes par défaut.
+- Les tâches produisent un résultat explicite et l'action manuelle utilise
+  une réservation par ID.
+- Les opérations HTTP mutantes contrôlent hôte local et origine ; le serveur
+  `run.py` écoute sur `127.0.0.1`.
+- Les listes Produits et Sync utilisent une pagination serveur de 50 éléments.
+- Dernière suite complète validée : 265 tests.
 
 ## États
 

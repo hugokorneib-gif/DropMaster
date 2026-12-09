@@ -92,24 +92,25 @@ def analyse(product_id: int, *, persist: bool = True) -> dict:
         thresholds=thresholds, engine_version=rules.ENGINE_VERSION,
         rules_version=version.get("version") or rules.RULES_VERSION)
     result["research_product_id"] = product.get("research_product_id")
-    result["fingerprint"] = repo.snapshot_fingerprint(
-        observations, result["rules_version"])
     previous = repo.latest_snapshot(product_id)
     candidate = result["classification"]
+    pending_state = (None, 0)
     if persist and previous:
         confirmation = int(thresholds.get("hysteresis_snapshots", 2))
         confirmation = max(1, confirmation)
         if candidate != previous.get("classification"):
-            history = repo.snapshot_history(product_id, confirmation)
-            candidate_count = sum(
-                1 for snapshot in history
-                if snapshot.get("classification") == candidate)
-            if candidate_count + 1 < confirmation:
+            candidate_count = (
+                int(product.get("pending_confirmation_count") or 0) + 1
+                if product.get("pending_classification") == candidate else 1)
+            if candidate_count < confirmation:
+                pending_state = (candidate, candidate_count)
                 result["classification"] = previous["classification"]
                 result["classification_reasons"] = (
                     list(result.get("classification_reasons") or [])
                     + [f"Hysteresis: {candidate} en attente de confirmation "
-                       f"{confirmation} fois."])
+                       f"{confirmation} fois ({candidate_count}/{confirmation})."])
+    result["fingerprint"] = repo.snapshot_fingerprint(
+        observations, result["rules_version"], result["classification"])
     saved = {"id": None, "created": True, "snapshot": result}
     transition = None
     if persist:
@@ -122,6 +123,7 @@ def analyse(product_id: int, *, persist: bool = True) -> dict:
                 product_id, saved["id"],
                 previous.get("classification") if previous else None,
                 result["classification"], rules.lifecycle_reason(result))
+        repo.save_pending_classification(product_id, *pending_state)
     else:
         snapshot = result
     return {"snapshot": snapshot, "created": saved["created"],

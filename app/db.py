@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("DROPMASTER_DATA", ROOT / "data"))
 DB_PATH = Path(os.environ.get("DROPMASTER_DB", DATA_DIR / "dropmaster.db"))
 SCHEMA_PATH = ROOT / "schema.sql"
+SCHEMA_VERSION = 1
 
 
 def ensure_dirs() -> None:
@@ -46,6 +47,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "suppliers", "last_checked_at", "last_checked_at TEXT")
     _ensure_column(conn, "suppliers", "last_error", "last_error TEXT")
     _ensure_column(conn, "tasks", "lease_until", "lease_until TEXT")
+    _ensure_column(conn, "tasks", "result_status", "result_status TEXT")
+    _ensure_column(conn, "task_runs", "result_status", "result_status TEXT")
     # Sprint 3 — commandes / fulfillment
     _ensure_column(conn, "orders", "financial_status", "financial_status TEXT")
     _ensure_column(conn, "orders", "fulfillment_status", "fulfillment_status TEXT")
@@ -142,6 +145,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("updated_at", "updated_at TEXT"),
     ):
         _ensure_column(conn, "research_products", column, ddl)
+    _ensure_column(conn, "trend_products", "pending_classification",
+                   "pending_classification TEXT")
+    _ensure_column(conn, "trend_products", "pending_confirmation_count",
+                   "pending_confirmation_count INTEGER NOT NULL DEFAULT 0")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_research_url_key "
         "ON research_products(url_key)"
@@ -459,8 +466,14 @@ def init_db() -> None:
     ensure_dirs()
     sql = SCHEMA_PATH.read_text(encoding="utf-8")
     with closing(connect()) as conn, conn:
+        current_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        if current_version > SCHEMA_VERSION:
+            raise RuntimeError(
+                f"base SQLite version {current_version} plus récente que "
+                f"l'application ({SCHEMA_VERSION})")
         conn.executescript(sql)
-        _migrate(conn)
+        if current_version < SCHEMA_VERSION:
+            _migrate(conn)
         # règle de prix globale par défaut (une seule fois)
         n = conn.execute("SELECT COUNT(*) FROM pricing_rules").fetchone()[0]
         if n == 0:
@@ -523,6 +536,13 @@ def init_db() -> None:
             """INSERT OR IGNORE INTO app_settings(key, value)
                VALUES ('app', '{"name":"DROPMASTER","currency":"EUR","country":"FR"}')"""
         )
+        conn.executemany(
+            """INSERT OR IGNORE INTO task_schedules
+               (kind, interval_minutes, next_run_at)
+               VALUES (?, ?, datetime('now'))""",
+            (("trend_refresh", 240), ("trend_watchlist_scan", 60)),
+        )
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()
 
 

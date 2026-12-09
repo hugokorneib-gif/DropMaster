@@ -412,6 +412,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   priority     INTEGER NOT NULL DEFAULT 100,
   state        TEXT NOT NULL DEFAULT 'queued'
                  CHECK (state IN ('queued','running','done','failed','cancelled','waiting_approval')),
+  result_status TEXT,
   attempts     INTEGER NOT NULL DEFAULT 0,
   run_after    TEXT,
   started_at   TEXT,
@@ -913,11 +914,20 @@ CREATE TABLE IF NOT EXISTS task_runs (
   target_type TEXT,
   target_id   INTEGER,
   state       TEXT NOT NULL CHECK (state IN ('done','failed','cancelled','simulated')),
+  result_status TEXT,
   message     TEXT,
   duration_ms INTEGER,
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_task_runs_date ON task_runs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS task_schedules (
+  kind            TEXT PRIMARY KEY,
+  interval_minutes INTEGER NOT NULL CHECK (interval_minutes > 0),
+  next_run_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  enabled         INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 -- ============================================================
 -- 10 quater. COMMANDES / FULFILLMENT (Sprint 3)
@@ -1078,6 +1088,8 @@ CREATE TABLE IF NOT EXISTS trend_products (
   supplier_id         INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
   source_id           INTEGER REFERENCES data_sources(id),
   research_product_id INTEGER REFERENCES research_products(id) ON DELETE SET NULL,
+  pending_classification TEXT,
+  pending_confirmation_count INTEGER NOT NULL DEFAULT 0,
   status              TEXT NOT NULL DEFAULT 'new'
                         CHECK (status IN ('new','converted','ignored')),
   notes               TEXT,

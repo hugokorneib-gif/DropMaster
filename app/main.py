@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 import re
 from contextlib import asynccontextmanager
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import __version__
 from . import backup, db, fulfillment, monitoring, notifications, orders, scheduler, sync, tasks, views
 from . import research, research_views
 from .research import scoring_service, scoring_views
@@ -41,7 +42,32 @@ async def lifespan(app: FastAPI):
         scheduler.stop()
 
 
-app = FastAPI(title="DROPMASTER", version="0.4.3", lifespan=lifespan)
+app = FastAPI(title="DROPMASTER", version=__version__, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def protect_local_mutations(request: Request, call_next):
+    if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return await call_next(request)
+    if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+        return Response("Cross-site mutation blocked", status_code=403)
+    host = request.headers.get("host", "")
+    try:
+        hostname = urlsplit("//" + host).hostname
+    except ValueError:
+        hostname = None
+    if hostname not in {"127.0.0.1", "localhost", "::1"}:
+        return Response("Local host required", status_code=403)
+    source = request.headers.get("origin") or request.headers.get("referer")
+    if source:
+        try:
+            parsed = urlsplit(source)
+        except ValueError:
+            return Response("Invalid mutation origin", status_code=403)
+        if (parsed.scheme != request.url.scheme
+                or parsed.netloc.casefold() != host.casefold()):
+            return Response("Cross-origin mutation blocked", status_code=403)
+    return await call_next(request)
 
 
 def redirect(path: str, ok: str = "", err: str = "") -> RedirectResponse:
@@ -102,7 +128,8 @@ def dashboard():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "app": "DROPMASTER", "version": "0.4.3", "db": str(db.DB_PATH)}
+    return {"ok": True, "app": "DROPMASTER", "version": __version__,
+            "db": str(db.DB_PATH)}
 
 
 # ------------------------------------------------------------------ boutiques
@@ -959,16 +986,22 @@ def research_detail(research_id: int, ok: str = "", err: str = ""):
 
 # ------------------------------------------------------------------- produits
 @app.get("/products", response_class=HTMLResponse)
-def products_list(ok: str = "", err: str = ""):
+def products_list(page_number: int = Query(1, ge=1, alias="page"),
+                  ok: str = "", err: str = ""):
+    page_size = 50
+    total = int(db.one("SELECT COUNT(*) FROM products")[0])
     products = db.query(
         """SELECT p.*,
                   (SELECT price FROM product_variants v WHERE v.product_id = p.id
                     ORDER BY v.id LIMIT 1) AS price,
                   (SELECT state FROM drafts d WHERE d.product_id = p.id
                     ORDER BY d.id DESC LIMIT 1) AS draft_state
-           FROM products p ORDER BY p.id DESC"""
+           FROM products p ORDER BY p.id DESC LIMIT ? OFFSET ?""",
+        (page_size, (page_number - 1) * page_size),
     )
-    return page(views.products_page(products, ok, err))
+    return page(views.products_page(
+        products, ok, err, current_page=page_number, total_items=total,
+        page_size=page_size))
 
 
 @app.post("/products/{product_id}/reprice")
@@ -1207,7 +1240,8 @@ def monitoring_check_now(supplier_id: int):
 
 # ------------------------------------------------------------ synchronisation
 @app.get("/sync", response_class=HTMLResponse)
-def sync_page(ok: str = "", err: str = ""):
+def sync_page(listing_page: int = Query(1, ge=1), product_q: str = "",
+              ok: str = "", err: str = ""):
     stores = db.query(
         """SELECT s.*, COALESCE(ss.enabled, 1) AS enabled,
                   COALESCE(ss.pull_enabled, 1) AS pull_enabled,
@@ -1222,6 +1256,8 @@ def sync_page(ok: str = "", err: str = ""):
            LEFT JOIN store_sync_settings ss ON ss.store_id = s.id
            ORDER BY s.id DESC"""
     )
+    listing_page_size = 50
+    listing_total = int(db.one("SELECT COUNT(*) FROM listings")[0])
     listings = db.query(
         """SELECT l.*, p.title, s.name AS store_name,
                   (SELECT v.price FROM product_variants v WHERE v.product_id = p.id
@@ -1230,15 +1266,29 @@ def sync_page(ok: str = "", err: str = ""):
                     ORDER BY v.id LIMIT 1) AS local_stock
            FROM listings l JOIN products p ON p.id = l.product_id
            JOIN stores s ON s.id = l.store_id
-           ORDER BY l.id DESC LIMIT 200"""
+           ORDER BY l.id DESC LIMIT ? OFFSET ?""",
+        (listing_page_size, (listing_page - 1) * listing_page_size),
     )
     logs = db.query(
         """SELECT * FROM sync_logs WHERE store_id IS NOT NULL
            ORDER BY id DESC LIMIT 30"""
     )
-    products = db.query("SELECT id, title FROM products ORDER BY id DESC")
+    product_q = product_q.strip()
+    if product_q:
+        products = db.query(
+            """SELECT id, title FROM products WHERE title LIKE ?
+               ORDER BY id DESC LIMIT 100""",
+            (f"%{product_q}%",),
+        )
+    else:
+        products = db.query(
+            "SELECT id, title FROM products ORDER BY id DESC LIMIT 50")
     return page(views.sync_page(stores, listings, logs, products,
-                                scheduler.status(), ok, err))
+                                scheduler.status(), ok, err,
+                                listing_page=listing_page,
+                                listing_total=listing_total,
+                                listing_page_size=listing_page_size,
+                                product_q=product_q))
 
 
 @app.post("/sync/settings/{store_id}")
@@ -1332,7 +1382,8 @@ def sync_link(
 @app.get("/tasks", response_class=HTMLResponse)
 def tasks_page(ok: str = "", err: str = ""):
     return page(views.tasks_page(tasks.list_tasks(), tasks.list_runs(),
-                                 tasks.stats(), scheduler.status(), ok, err))
+                                 tasks.stats(), scheduler.status(),
+                                 tasks.list_schedules(), ok, err))
 
 
 @app.post("/tasks/plan")
@@ -1341,6 +1392,15 @@ def tasks_plan():
     return redirect("/tasks", ok=f"Planification : {plan['suppliers']} fournisseur(s), "
                                  f"{plan['stores']} boutique(s), "
                                  f"{plan.get('orders', 0)} import(s) commandes.")
+
+
+@app.post("/tasks/schedules/{kind}")
+def tasks_schedule(kind: str, interval_minutes: int = Form(...)):
+    try:
+        tasks.update_schedule(kind, interval_minutes)
+    except ValueError as exc:
+        return redirect("/tasks", err=str(exc))
+    return redirect("/tasks", ok=f"Intervalle {kind} réglé à {interval_minutes} minute(s).")
 
 
 @app.post("/tasks/run-pending")

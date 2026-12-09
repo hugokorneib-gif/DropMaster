@@ -1,6 +1,8 @@
-# DROPMASTER — Sprint 1
+# DROPMASTER — plateforme locale (version 0.4.4)
 
 Logiciel local de gestion dropshipping. **Python + FastAPI + SQLite**, aucune donnée envoyée sur Internet (sauf le test de connexion d'une boutique, qui appelle réellement son API).
+
+La version applicative unique est déclarée dans `app/__init__.py`.
 
 ## Lancer
 
@@ -144,7 +146,8 @@ Le Sprint 2 ajoute trois boucles indépendantes et un centre d'alertes.
 python -m pytest -q
 ```
 
-239 tests passent, dont 85 tests Sprint 4.2 (scoring, couverture, fraicheur, historique, filtres) et 20 tests Sprint 4.3 (correspondance, cout livre, devises, risques, selection, fiabilite).
+À la rédaction initiale de cette section, 239 tests passaient. Le résultat
+actuel figure dans « Sprint 0 — Reliability Foundation » plus bas.
 (`tests/test_sprint2.py`) couvrant prix, stocks, erreurs de lecture,
 déduplication, pull/push, simulation, marge, priorités et reprise.
 
@@ -337,5 +340,38 @@ Les appels Shopify restent **simulés** tant qu'aucun jeton réel n'a été vali
   `/research/suppliers/watchlist`.
 - **Aucune commande et aucun paiement automatiques** : la selection alimente
   la recherche et le brouillon, jamais le fournisseur.
-- **239 tests passent** ; migration additive testee sur une copie de base
-  anterieure. Shopware et Shopify restent simules.
+- À la livraison du Sprint 4.3, les tests et migrations additives étaient
+  validés sur une copie antérieure. Shopware et Shopify restent simulés.
+
+# DROPMASTER — Sprint 0 (Reliability & Engineering Foundation)
+
+- Sauvegarde SQLite cohérente restaurée et vérifiée sur une copie temporaire ;
+  clé de chiffrement identique (32 octets), `integrity_check=ok`.
+- Version SQLite enregistrée (`PRAGMA user_version=1`) ; migration de
+  l'archive antérieure (`user_version=0`) vérifiée sans modifier la base réelle.
+- Hystérésis Trending persistante : candidat et confirmations survivent aux
+  exécutions, transitions historisées une seule fois.
+- Planification Trending configurable : valeurs par défaut 240 min et 60 min,
+  au lieu d'une mise en file à chaque tick de 20 secondes.
+- Résultats de tâches explicites : `success`, `partial`, `failed`,
+  `skipped_no_source`, `uncertain`. Une tâche manuelle réserve exactement l'ID
+  demandé.
+- Écritures HTTP locales protégées par validation de l'hôte et de l'origine ;
+  `run.py` reste lié à `127.0.0.1`. Il n'y a pas d'authentification multi-utilisateur.
+- Pagination serveur de 50 produits et 50 annonces Sync ; le sélecteur Sync
+  recherche les produits et ne charge plus tout le catalogue.
+- **Vérification actuelle : 265 tests passent** (`pytest -q`).
+- Mesures sur base temporaire :
+
+| Enregistrements | Produits complets → page 50 | Sync (200 → 50 annonces) |
+|---:|---:|---:|
+| 1 000 | 5,84 ms → 4,64 ms | 4,60 ms → 4,66 ms |
+| 5 000 | 11,19 ms → 4,99 ms | 5,00 ms → 4,87 ms |
+| 10 000 | 18,08 ms → 6,35 ms | 5,63 ms → 5,36 ms |
+
+Les sources externes de tendances et les transports Shopify restent
+**non connectés ou simulés** selon les indicateurs existants ; aucune donnée
+de marché réelle n'est inventée.
+
+La branche locale de travail est `reliability-foundation`. Aucun code n'a été
+envoyé à GitHub ; les secrets et `data/` sont exclus par `.gitignore`.

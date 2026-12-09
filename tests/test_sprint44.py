@@ -50,6 +50,28 @@ def add_series(title="Produit tendance", metric="sold_count", values=None,
     return product_id
 
 
+def set_classification(monkeypatch, initial="emerging"):
+    current = {"value": initial}
+    build = trend_rules.build_snapshot
+
+    def controlled_build(**kwargs):
+        snapshot = build(**kwargs)
+        snapshot["classification"] = current["value"]
+        return snapshot
+
+    monkeypatch.setattr(trend_rules, "build_snapshot", controlled_build)
+    return current
+
+
+def set_hysteresis(monkeypatch, confirmations):
+    version = repo.active_version()
+    thresholds = {**version["thresholds"],
+                  "hysteresis_snapshots": confirmations}
+    monkeypatch.setattr(
+        repo, "active_version",
+        lambda: {**version, "thresholds": thresholds})
+
+
 def test_growth_never_guesses_previous_null_or_zero():
     assert trend_rules.growth_pct(100, None) is None
     assert trend_rules.growth_pct(100, 0) is None
@@ -92,6 +114,70 @@ def test_lifecycle_requires_minimum_observations():
     snapshot = trend_service.analyse(product_id)["snapshot"]
     assert snapshot["classification"] == "insufficient"
     assert snapshot["observations_count"] == 1
+
+
+def test_hysteresis_confirme_apres_deux_executions_et_historise_une_transition(
+        monkeypatch):
+    set_hysteresis(monkeypatch, 2)
+    classification = set_classification(monkeypatch)
+    product_id = add_series("Hysteresis deux")
+
+    assert trend_service.analyse(product_id)["snapshot"]["classification"] == "emerging"
+    classification["value"] = "growing"
+    first = trend_service.analyse(product_id)
+    assert first["snapshot"]["classification"] == "emerging"
+    state = repo.product(product_id)
+    assert state["pending_classification"] == "growing"
+    assert state["pending_confirmation_count"] == 1
+
+    second = trend_service.analyse(product_id)
+    assert second["snapshot"]["classification"] == "growing"
+    assert repo.product(product_id)["pending_classification"] is None
+    transitions = repo.transitions(product_id)
+    assert len(transitions) == 2
+    assert (transitions[0]["from_state"], transitions[0]["to_state"]) == (
+        "emerging", "growing")
+    trend_service.analyse(product_id)
+    assert len(repo.transitions(product_id)) == 2
+
+
+def test_hysteresis_compte_trois_executions_et_reprend_le_compteur_persistant(
+        monkeypatch):
+    set_hysteresis(monkeypatch, 3)
+    classification = set_classification(monkeypatch)
+    product_id = add_series("Hysteresis trois")
+    trend_service.analyse(product_id)
+    classification["value"] = "growing"
+
+    assert trend_service.analyse(product_id)["snapshot"]["classification"] == "emerging"
+    assert repo.product(product_id)["pending_confirmation_count"] == 1
+    assert trend_service.analyse(product_id)["snapshot"]["classification"] == "emerging"
+    assert repo.product(product_id)["pending_confirmation_count"] == 2
+    assert trend_service.analyse(product_id)["snapshot"]["classification"] == "growing"
+
+
+def test_hysteresis_reinitialise_un_candidat_interrompu_ou_remplace(
+        monkeypatch):
+    set_hysteresis(monkeypatch, 2)
+    classification = set_classification(monkeypatch)
+    product_id = add_series("Hysteresis interruption")
+    trend_service.analyse(product_id)
+
+    classification["value"] = "growing"
+    trend_service.analyse(product_id)
+    classification["value"] = "emerging"
+    trend_service.analyse(product_id)
+    assert repo.product(product_id)["pending_classification"] is None
+
+    classification["value"] = "growing"
+    trend_service.analyse(product_id)
+    assert repo.product(product_id)["pending_confirmation_count"] == 1
+    classification["value"] = "declining"
+    trend_service.analyse(product_id)
+    state = repo.product(product_id)
+    assert state["pending_classification"] == "declining"
+    assert state["pending_confirmation_count"] == 1
+    assert trend_service.analyse(product_id)["snapshot"]["classification"] == "declining"
 
 
 def test_manual_and_csv_import_keep_provenance_and_deduplicate():
@@ -141,7 +227,7 @@ def test_convert_to_research_and_score_preserve_provenance():
 
 
 def test_trending_routes_are_http_reachable():
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8010")
     for path in (
         "/research/trending",
         "/research/trending/categories",

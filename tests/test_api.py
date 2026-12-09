@@ -4,13 +4,13 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db
+from app import __version__, db
 from app.main import app
 
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1:8010") as c:
         yield c
 
 
@@ -24,7 +24,16 @@ def test_dashboard(client):
 def test_health(client):
     data = client.get("/api/health").json()
     assert data["ok"] is True
-    assert data["version"] == "0.4.3"
+    assert data["version"] == __version__
+
+
+def test_mutation_refusee_pour_une_origine_externe(client):
+    response = client.post(
+        "/backup/create",
+        headers={"Origin": "http://attacker.example",
+                 "Sec-Fetch-Site": "cross-site"},
+    )
+    assert response.status_code == 403
 
 
 def test_creation_fournisseur(client):

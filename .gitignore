@@ -7,6 +7,7 @@ __pycache__/
 .venv/
 venv/
 *.key
+*.key.*
 *.pem
 *.p12
 *.db
@@ -15,3 +16,4 @@ venv/
 *.sqlite
 *.sqlite3
 *.log
+*.log.*

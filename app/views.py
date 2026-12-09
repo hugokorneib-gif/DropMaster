@@ -324,7 +324,26 @@ def import_detail(job: dict, rows: list) -> str:
 
 # ---------------------------------------------------------------- produits
 
-def products_page(products: list, msg="", err="") -> str:
+def _pagination(path: str, page_key: str, current_page: int,
+                total_items: int, page_size: int, extra_query: str = "") -> str:
+    total_pages = max(1, (total_items + page_size - 1) // page_size)
+    if total_pages <= 1:
+        return ""
+    start = (current_page - 1) * page_size + 1
+    end = min(current_page * page_size, total_items)
+    previous = (f'<a href="{path}?{page_key}={current_page - 1}{extra_query}">'
+                "Précédent</a>" if current_page > 1 else "")
+    next_page = (f'<a href="{path}?{page_key}={current_page + 1}{extra_query}">'
+                 "Suivant</a>" if current_page < total_pages else "")
+    return (f'<div class="row" style="justify-content:space-between;margin-top:12px">'
+            f'<span class="sub">{start}–{end} sur {total_items}</span>'
+            f'<span>{previous} · page {current_page}/{total_pages} · {next_page}</span>'
+            "</div>")
+
+
+def products_page(products: list, msg="", err="", *, current_page: int = 1,
+                  total_items: int | None = None, page_size: int = 50) -> str:
+    total_items = len(products) if total_items is None else total_items
     rows = ""
     for p in products:
         ratio = (p["price"] / p["cost_snapshot"]) if p["cost_snapshot"] and p["price"] else 0
@@ -341,12 +360,14 @@ def products_page(products: list, msg="", err="") -> str:
     if not rows:
         rows = '<tr><td colspan="8" class="empty">Aucun produit. Importe un CSV pour commencer.</td></tr>'
 
+    pagination = _pagination("/products", "page", current_page,
+                             total_items, page_size)
     body = f"""
     <div class="sub">Un produit importé crée automatiquement un brouillon. Un produit dont le prix calculé est bloqué reste en brouillon « failed ».</div>
     <div class="card"><table>
       <thead><tr><th>Produit</th><th>Fournisseur</th><th>Coût livré</th><th>Prix</th>
       <th>Ratio</th><th>Statut</th><th>Brouillon</th><th></th></tr></thead>
-      <tbody>{rows}</tbody></table></div>
+      <tbody>{rows}</tbody></table>{pagination}</div>
     <div class="card"><div class="row">
       <a href="/export/shopify.csv"><button class="ghost">Exporter Shopify CSV</button></a>
     </div></div>
@@ -581,7 +602,10 @@ def _drift_badges(listing) -> str:
 
 
 def sync_page(stores: list, listings: list, logs: list, products: list,
-              sched: dict, msg: str = "", err: str = "") -> str:
+              sched: dict, msg: str = "", err: str = "", *,
+              listing_page: int = 1, listing_total: int | None = None,
+              listing_page_size: int = 50, product_q: str = "") -> str:
+    listing_total = len(listings) if listing_total is None else listing_total
     cards = ""
     for s in stores:
         checked = lambda value: " checked" if value else ""
@@ -650,6 +674,10 @@ def sync_page(stores: list, listings: list, logs: list, products: list,
         </tr>"""
     if not rows:
         rows = '<tr><td colspan="7" class="empty">Aucune annonce liée.</td></tr>'
+    listing_pagination = _pagination(
+        "/sync", "listing_page", listing_page, listing_total,
+        listing_page_size,
+        "&product_q=" + quote(product_q, safe="") if product_q else "")
 
     log_rows = "".join(
         f"<tr><td class='sub'>{e(x['created_at'])}</td><td>{e(x['operation'])}</td>"
@@ -664,6 +692,11 @@ def sync_page(stores: list, listings: list, logs: list, products: list,
       Ordonnanceur : {e(sched_txt)}.</div>
     {cards}
     <div class="card"><h2 style="margin-top:0">Lier une annonce existante</h2>
+      <form method="get" action="/sync" class="row" style="margin-bottom:12px">
+        <input type="search" name="product_q" value="{e(product_q)}"
+               placeholder="Filtrer les produits par titre">
+        <button class="ghost">Rechercher</button>
+      </form>
       <form method="post" action="/sync/link">
         <div class="grid g4">
           <div><label>Produit local</label><select name="product_id">{options}</select></div>
@@ -676,7 +709,7 @@ def sync_page(stores: list, listings: list, logs: list, products: list,
     <div class="card"><h2 style="margin-top:0">Écarts local / boutique</h2>
       <table><thead><tr><th>Annonce</th><th>Prix local</th><th>Prix boutique</th>
       <th>Stock local</th><th>Stock boutique</th><th>Écart</th><th>Dernier sync</th></tr></thead>
-      <tbody>{rows}</tbody></table></div>
+      <tbody>{rows}</tbody></table>{listing_pagination}</div>
     <div class="card"><h2 style="margin-top:0">Historique d'envoi</h2>
       <table><thead><tr><th>Date</th><th>Opération</th><th>État</th><th>Éléments</th>
       <th>Message</th></tr></thead><tbody>{log_rows}</tbody></table></div>
@@ -686,7 +719,7 @@ def sync_page(stores: list, listings: list, logs: list, products: list,
 
 # ---------------------------------------------------------------- tâches
 def tasks_page(task_rows: list, runs: list, stats: dict, sched: dict,
-               msg: str = "", err: str = "") -> str:
+               schedules: list, msg: str = "", err: str = "") -> str:
     kpis = "".join(
         f'<div class="kpi"><div class="v">{e(v)}</div><div class="l">{e(label)}</div></div>'
         for label, v in (
@@ -696,10 +729,13 @@ def tasks_page(task_rows: list, runs: list, stats: dict, sched: dict,
     )
     rows = ""
     for t in task_rows:
+        result_badge = ("" if not t.get("result_status")
+                        or t["result_status"] == t["state"]
+                        else badge(t["result_status"]))
         rows += f"""<tr>
           <td class="mono">#{t['id']}</td><td>{e(t['kind'])}</td>
           <td class="sub">{e(t['target_type'] or '')} {e(t['target_id'] or '')}</td>
-          <td>{badge(t['state'])}</td><td class="mono">{t['priority']}</td>
+          <td>{badge(t['state'])}{result_badge}</td><td class="mono">{t['priority']}</td>
           <td class="mono">{t['attempts']}/{e((t['payload'] or '').count('max_attempts') and 3 or 3)}</td>
           <td class="sub">{e(t['run_after'] or '')}</td>
           <td class="sub">{e((t['last_error'] or '')[:80])}</td>
@@ -712,10 +748,22 @@ def tasks_page(task_rows: list, runs: list, stats: dict, sched: dict,
 
     run_rows = "".join(
         f"<tr><td class='sub'>{e(r['created_at'])}</td><td>{e(r['kind'])}</td>"
-        f"<td>{badge(r['state'])}</td><td class='mono'>{e(r['duration_ms'])} ms</td>"
+        f"<td>{badge(r['state'])}"
+        f"{badge(r['result_status']) if r.get('result_status') and r['result_status'] != r['state'] else ''}"
+        f"</td><td class='mono'>{e(r['duration_ms'])} ms</td>"
         f"<td class='sub'>{e((r['message'] or '')[:120])}</td></tr>" for r in runs
     ) or '<tr><td colspan="5" class="empty">Aucune exécution.</td></tr>'
 
+    schedule_rows = "".join(
+        f"""<form class="row" method="post" action="/tasks/schedules/{e(s['kind'])}">
+          <strong>{e(s['kind'])}</strong>
+          <label>Intervalle (minutes)
+            <input name="interval_minutes" type="number" min="1" max="10080"
+                   value="{int(s['interval_minutes'])}"></label>
+          <span class="sub">Prochaine : {e(s['next_run_at'])}</span>
+          <button class="ghost">Enregistrer</button>
+        </form>""" for s in schedules
+    )
     sched_txt = "actif" if sched.get("running") else "arrêté"
     body = f"""
     <div class="sub">Ordonnanceur {e(sched_txt)}
@@ -726,6 +774,8 @@ def tasks_page(task_rows: list, runs: list, stats: dict, sched: dict,
       <form method="post" action="/tasks/run-pending"><button>Exécuter la file</button></form>
       <form method="post" action="/tasks/plan"><button class="ghost">Planifier maintenant</button></form>
     </div></div>
+    <div class="card"><h2 style="margin-top:0">Intervalles Trending</h2>
+      {schedule_rows}</div>
     <div class="card"><table>
       <thead><tr><th>#</th><th>Type</th><th>Cible</th><th>État</th><th>Prio</th>
       <th>Tentatives</th><th>Planifiée</th><th>Erreur</th><th></th></tr></thead>

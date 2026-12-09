@@ -407,16 +407,31 @@ def _expand_snapshot(item: dict) -> dict:
     return item
 
 
-def snapshot_fingerprint(observations: list[dict], rules_version: str) -> str:
+def snapshot_fingerprint(observations: list[dict], rules_version: str,
+                         classification: str | None = None) -> str:
     payload = {
         "rules": rules_version,
         "ids": [row.get("id") for row in observations],
         "values": [(row.get("metric_type"), row.get("value"),
                     row.get("unit"), row.get("currency"),
                     row.get("observed_at")) for row in observations],
+        "classification": classification,
     }
     return hashlib.sha1(json.dumps(payload, sort_keys=True, default=str)
                         .encode("utf-8")).hexdigest()
+
+
+def save_pending_classification(product_id: int, classification: str | None,
+                                confirmations: int = 0) -> None:
+    db.execute(
+        """UPDATE trend_products
+           SET pending_classification = ?, pending_confirmation_count = ?,
+               updated_at = datetime('now')
+           WHERE id = ?
+             AND (pending_classification IS NOT ?
+                  OR pending_confirmation_count != ?)""",
+        (classification, max(0, confirmations), product_id,
+         classification, max(0, confirmations)))
 
 
 def previous_snapshot(product_id: int) -> dict | None:

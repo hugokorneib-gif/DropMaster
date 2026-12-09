@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db, research
+from app import __version__, db, research
 from app.main import app
 from app.research import (
     supplier_repository as repo,
@@ -391,13 +391,13 @@ def test_migration_additive_est_idempotente():
 
 
 def test_routes_sprint43_repondent():
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8010")
     for path in ("/research/suppliers", "/research/suppliers/compare",
                  "/research/suppliers/watchlist"):
         response = client.get(path)
         assert response.status_code == 200
     health = client.get("/api/health").json()
-    assert health["version"] == "0.4.3"
+    assert health["version"] == __version__
 
 
 def test_pages_produit_et_comparaison_rendent_les_offres():
@@ -406,7 +406,7 @@ def test_pages_produit_et_comparaison_rendent_les_offres():
     offer_id = make_offer(supplier_id, cost=9, shipping=2, fees="0",
                           title=research_row["title"])
     service.run_matching(research_row["id"], offer_ids=[offer_id])
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8010")
     detail = client.get(f"/research/{research_row['id']}/suppliers")
     assert detail.status_code == 200
     assert "Coût livré" in detail.text

@@ -435,7 +435,7 @@ def test_migration_scoring_sur_base_existante(tmp_path, monkeypatch):
 # Interface HTTP
 # --------------------------------------------------------------------------
 def test_pages_scoring_http():
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8010")
     for path in ("/research/scoring", "/research/scoring?stale=1",
                  "/research/scoring?insufficient=1",
                  "/research/scoring?min_confidence=0.5"):
@@ -447,7 +447,7 @@ def test_pages_scoring_http():
 
 def test_calcul_http_et_fiche_produit():
     created = full_product()
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8010")
     run = client.post("/research/scoring/run", data={"mode": "all"},
                       follow_redirects=False)
     assert run.status_code == 303
@@ -478,7 +478,8 @@ def test_scoring_global_modes():
 
 def test_fiche_produit_sans_score_affiche_non_calcule():
     created = research.create_research_product(title=unique("Pas encore scoré"))
-    detail = TestClient(app).get(f"/research/{created['id']}")
+    detail = TestClient(app, base_url="http://127.0.0.1:8010").get(
+        f"/research/{created['id']}")
     assert detail.status_code == 200
     assert "Aucun score enregistré" in detail.text
     assert "Calculer le score" in detail.text
@@ -489,14 +490,16 @@ def test_comparaison_http():
     second = full_product()
     for item in (first, second):
         scoring_service.score_research(item["id"])
-    response = TestClient(app).get(
+    response = TestClient(app, base_url="http://127.0.0.1:8010").get(
         f"/research/compare?ids={first['id']}&ids={second['id']}")
     assert response.status_code == 200
     assert "Comparaison" in response.text
 
 
 def test_route_scoring_ne_capture_pas_les_identifiants():
-    response = TestClient(app).get("/research/scoring")
+    response = TestClient(app, base_url="http://127.0.0.1:8010").get(
+        "/research/scoring")
     assert response.status_code == 200
-    response = TestClient(app).get("/research/compare")
+    response = TestClient(app, base_url="http://127.0.0.1:8010").get(
+        "/research/compare")
     assert response.status_code == 200

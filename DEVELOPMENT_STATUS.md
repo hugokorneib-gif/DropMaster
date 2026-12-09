@@ -30,6 +30,9 @@ Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
   secret sont configurés.
 - Shopify reste validé par transports simulés; aucun test réel n'a été exécuté
   contre une boutique de production ou développement.
+- Un test réel optionnel est disponible dans `tests/test_external_real.py`.
+  Il utilise uniquement `SHOPIFY_TEST_DOMAIN` et `SHOPIFY_TEST_TOKEN`; sans ces
+  secrets, il reste explicitement ignoré.
 - Amazon, eBay, TikTok Shop et les fournisseurs distants restent explicitement
   non validés tant qu'aucun compte sandbox/test autorisé n'est configuré.
 - Suite complète: **289 tests réussis**.

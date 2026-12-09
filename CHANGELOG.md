@@ -56,3 +56,12 @@ restent explicitement identifiés.
 - Les intégrations externes restent distinguées jusqu'à validation sur un compte
   ou sandbox autorisé.
 - Suite complète étendue : 289 tests réussis.
+
+## Release locale 1.0.0 — validation Shopify
+
+- Ajout d'un test réel optionnel Shopify sur compte test.
+- Les credentials sont lus uniquement depuis
+  `SHOPIFY_TEST_DOMAIN` et `SHOPIFY_TEST_TOKEN`.
+- Sans credentials, le test est explicitement ignoré et ne compte pas comme
+  validation réelle.
+- Suite complète : 292 tests réussis, 1 test réel ignoré sans credentials.

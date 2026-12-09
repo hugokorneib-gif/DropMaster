@@ -101,6 +101,14 @@ def test_jeton_refuse_declenche_auth():
         _connector(httpx.MockTransport(handler)).fetch_listings()
 
 
+def test_http_403_indique_un_probleme_d_acces_ou_de_portee():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403)
+
+    with pytest.raises(ConnectorError, match="jeton Admin API actif"):
+        _connector(httpx.MockTransport(handler)).fetch_listings()
+
+
 def test_connection_utilise_currency_code_et_detecte_scopes():
     def handler(request: httpx.Request) -> httpx.Response:
         body = _body(request)

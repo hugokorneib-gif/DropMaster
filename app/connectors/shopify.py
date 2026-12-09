@@ -143,9 +143,15 @@ class ShopifyConnector(StoreConnector):
             raise ConnectorError(
                 f"connexion Shopify impossible: {type(exc).__name__}"
             ) from exc
-        if response.status_code in (401, 403):
+        if response.status_code == 401:
             raise ConnectorAuthError(
-                f"jeton Shopify refusé (HTTP {response.status_code})"
+                "jeton Shopify invalide, expiré ou révoqué (HTTP 401)"
+            )
+        if response.status_code == 403:
+            raise ConnectorError(
+                "Shopify a refusé l'accès (HTTP 403). Vérifiez qu'il s'agit "
+                "d'un jeton Admin API actif, que l'application est installée "
+                "sur cette boutique et que ses autorisations sont accordées."
             )
         if response.status_code >= 400:
             raise ConnectorError(

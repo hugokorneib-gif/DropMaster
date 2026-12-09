@@ -24,5 +24,5 @@ def test_real_shopify_test_store_connection():
 
     result = connector.test_connection()
 
-    assert result.ok is True
+    assert result.ok is True, result.message
     assert result.details["domain"]

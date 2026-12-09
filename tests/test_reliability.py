@@ -9,7 +9,10 @@ import pytest
 
 from app import automation, db, tasks
 from app.connectors import get_store_connector
-from app.connectors.others import EbayConnector, EtsyConnector, WixConnector
+from app.connectors.others import (
+    AmazonConnector, EbayConnector, EtsyConnector, TikTokShopConnector, WixConnector,
+)
+from app.connectors.supplier_base import AliExpressConnector
 from app.main import app
 
 
@@ -134,6 +137,49 @@ def test_store_connector_httpx_transport_is_injectable(connector_type):
     result = connector.test_connection()
 
     assert result.ok is True
+
+
+def test_amazon_lwa_exchange_accepts_verified_access_token():
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            json={"access_token": "lwa-test-token", "expires_in": 3600},
+        )
+    )
+    connector = AmazonConnector(
+        {},
+        {
+            "refresh_token": "refresh",
+            "client_id": "client",
+            "client_secret": "secret",
+        },
+        transport,
+    )
+
+    result = connector.test_connection()
+
+    assert result.ok is True
+    assert result.details["lwa"] == "verified"
+
+
+def test_tiktok_shop_accepts_valid_api_response():
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"code": 0, "data": {"shops": []}})
+    )
+    connector = TikTokShopConnector(
+        {},
+        {
+            "app_key": "app-key",
+            "app_secret": "app-secret",
+            "access_token": "access-token",
+        },
+        transport,
+    )
+
+    result = connector.test_connection()
+
+    assert result.ok is True
+    assert result.details["api"] == "verified"
 
 
 def test_store_connector_instances_use_registered_channel_and_capabilities():

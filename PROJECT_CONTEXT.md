@@ -68,6 +68,10 @@ Version applicative : `0.4.5` (source unique : `app/__init__.py`).
   modules locaux reliés à des routes/UI.
 - WooCommerce supporte produits, prix, stock et lectures de commandes via REST;
   les opérations restent soumises aux identifiants test autorisés.
+- Amazon LWA et TikTok Shop disposent de tests de connexion authentifiés; les
+  appels réels restent bloqués sans comptes/sandbox autorisés.
+- AliExpress Open Platform signe les appels lorsqu'app key/app secret sont
+  présents; aucun prix ou stock réel n'est déclaré sans réponse vérifiée.
 - Dernière suite complète validée : 289 tests.
 
 ## États

@@ -78,10 +78,42 @@ class AmazonConnector(StoreConnector):
                 False, "requires_oauth",
                 "SP-API Amazon : " + ", ".join(missing) + " manquant(s)",
             )
+        try:
+            with httpx.Client(transport=self.transport, timeout=20) as client:
+                response = client.post(
+                    "https://api.amazon.com/auth/o2/token",
+                    data={
+                        "grant_type": "refresh_token",
+                        "refresh_token": self.credentials.get("refresh_token"),
+                        "client_id": self.credentials.get("client_id"),
+                        "client_secret": self.credentials.get("client_secret"),
+                    },
+                )
+        except httpx.HTTPError as exc:
+            return ConnectionResult(
+                False, "error", f"Amazon LWA injoignable: {type(exc).__name__}"
+            )
+        if response.status_code in (401, 403):
+            return ConnectionResult(
+                False, "error",
+                f"Identifiants Amazon refusés (HTTP {response.status_code})",
+            )
+        if response.status_code >= 400:
+            return ConnectionResult(
+                False, "error",
+                f"Amazon LWA HTTP {response.status_code}: {response.text[:160]}",
+            )
+        try:
+            payload = response.json()
+        except ValueError:
+            return ConnectionResult(False, "error", "Amazon LWA a renvoyé une réponse non JSON")
+        if not payload.get("access_token"):
+            return ConnectionResult(False, "error", "Amazon LWA n'a pas fourni d'access_token")
         return ConnectionResult(
-            False, "requires_oauth",
-            "Identifiants présents. L'échange LWA / signature SP-API n'est pas "
-            "encore validé en production : aucun appel de commande n'a été envoyé.",
+            True, "connected",
+            "Échange Amazon LWA réussi. L'accès SP-API reste soumis aux rôles AWS "
+            "et autorisations du compte vendeur.",
+            {"lwa": "verified", "access_token": "present"},
         )
 
 
@@ -122,20 +154,62 @@ class EtsyConnector(StoreConnector):
 class TikTokShopConnector(StoreConnector):
     channel = "tiktok_shop"
     capabilities = set()
-    requires = ("api_token",)
+    requires = ("app_key", "app_secret", "access_token")
 
     def test_connection(self) -> ConnectionResult:
-        token = (self.credentials.get("api_token")
-                 or self.credentials.get("oauth_token") or "").strip()
-        if not token:
+        missing = [k for k in self.requires if not self.credentials.get(k)]
+        if missing:
             return ConnectionResult(
                 False, "requires_oauth",
-                "TikTok Shop : jeton partenaire manquant",
+                "TikTok Shop : " + ", ".join(missing) + " manquant(s)",
             )
+        app_key = self.credentials["app_key"].strip()
+        app_secret = self.credentials["app_secret"].strip()
+        access_token = self.credentials["access_token"].strip()
+        try:
+            import hashlib
+            timestamp = str(int(__import__("time").time()))
+            params = {
+                "app_key": app_key,
+                "access_token": access_token,
+                "timestamp": timestamp,
+            }
+            sign_source = "".join(f"{k}{v}" for k, v in sorted(params.items()))
+            params["sign"] = hashlib.sha256(
+                (app_secret + sign_source + app_secret).encode("utf-8")
+            ).hexdigest()
+            with httpx.Client(transport=self.transport, timeout=20) as client:
+                response = client.get(
+                    "https://open-api.tiktokglobalshop.com/api/shops",
+                    params=params,
+                )
+        except httpx.HTTPError as exc:
+            return ConnectionResult(
+                False, "error", f"TikTok Shop injoignable: {type(exc).__name__}"
+            )
+        if response.status_code in (401, 403):
+            return ConnectionResult(
+                False, "error",
+                f"TikTok Shop a refusé les identifiants (HTTP {response.status_code})",
+            )
+        if response.status_code >= 400:
+            return ConnectionResult(
+                False, "error",
+                f"TikTok Shop HTTP {response.status_code}: {response.text[:160]}",
+            )
+        try:
+            payload = response.json()
+        except ValueError:
+            return ConnectionResult(False, "error", "TikTok Shop a renvoyé une réponse non JSON")
+        code = payload.get("code")
+        if code not in (None, 0, "0"):
+            message = payload.get("message") or str(code)
+            return ConnectionResult(False, "error", f"TikTok Shop API: {message}")
         return ConnectionResult(
-            False, "requires_oauth",
-            "Jeton présent. La signature TikTok Shop n'est pas encore validée "
-            "en production.",
+            True,
+            "connected",
+            "TikTok Shop a répondu avec une réponse API valide",
+            {"api": "verified"},
         )
 
 

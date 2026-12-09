@@ -183,12 +183,49 @@ class AliExpressConnector(SupplierConnector):
         return m.group(1) if m else None
 
     def test_connection(self) -> tuple[bool, str]:
-        if not (self.credentials.get("api_key") or self.credentials.get("app_key")):
+        app_key = self.credentials.get("app_key") or self.credentials.get("api_key")
+        app_secret = self.credentials.get("app_secret") or self.credentials.get("api_secret")
+        if not app_key:
             return False, "Clé Open Platform AliExpress manquante"
-        return False, (
-            "Identifiants présents. L'appel signé Open Platform n'est pas encore "
-            "validé en production : aucun prix distant n'est inventé."
+        if not app_secret:
+            return False, "Secret Open Platform AliExpress manquant"
+        import hashlib
+        import httpx
+        import time
+        params = {
+            "method": "aliexpress.affiliate.category.get",
+            "app_key": str(app_key),
+            "timestamp": str(int(time.time() * 1000)),
+            "sign_method": "md5",
+            "format": "json",
+            "v": "2",
+        }
+        sign_source = "".join(
+            f"{key}{params[key]}" for key in sorted(params)
         )
+        params["sign"] = hashlib.md5(
+            (str(app_secret) + sign_source + str(app_secret)).encode("utf-8")
+        ).hexdigest().upper()
+        try:
+            with httpx.Client(timeout=20) as client:
+                response = client.get(
+                    "https://api-sg.aliexpress.com/sync",
+                    params=params,
+                )
+        except httpx.HTTPError as exc:
+            return False, f"AliExpress injoignable: {type(exc).__name__}"
+        if response.status_code in (401, 403):
+            return False, f"AliExpress a refusé les identifiants (HTTP {response.status_code})"
+        if response.status_code >= 400:
+            return False, f"AliExpress HTTP {response.status_code}: {response.text[:160]}"
+        try:
+            payload = response.json()
+        except ValueError:
+            return False, "AliExpress a renvoyé une réponse non JSON"
+        if payload.get("error_response"):
+            error = payload["error_response"]
+            return False, f"AliExpress API: {error.get('msg') or error.get('code')}"
+        return True, "AliExpress Open Platform a répondu avec une réponse API valide"
 
     def import_url(self, url: str) -> SupplierProduct:
         item_id = self.extract_item_id(url)

@@ -22,6 +22,12 @@ Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
 - Les routes HTTP et les modules locaux sont couverts par des tests.
 - WooCommerce peut lire les produits/variantes, mettre à jour prix/stock et lire
   les commandes via REST lorsqu'une boutique test fournit consumer key/secret.
+- Amazon peut effectuer l'échange OAuth LWA lorsque refresh token, client ID et
+  client secret sont configurés.
+- TikTok Shop peut vérifier une réponse API signée lorsqu'app key, app secret
+  et access token sont configurés.
+- AliExpress peut signer et tester l'API Open Platform lorsqu'app key et app
+  secret sont configurés.
 - Shopify reste validé par transports simulés; aucun test réel n'a été exécuté
   contre une boutique de production ou développement.
 - Amazon, eBay, TikTok Shop et les fournisseurs distants restent explicitement

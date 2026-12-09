@@ -1,6 +1,6 @@
 # DROPMASTER - contexte permanent du projet
 
-Version applicative : `0.4.4` (source unique : `app/__init__.py`).
+Version applicative : `0.4.5` (source unique : `app/__init__.py`).
 
 ## Architecture
 
@@ -45,11 +45,11 @@ Version applicative : `0.4.4` (source unique : `app/__init__.py`).
 
 - Git local initialisé sur `reliability-foundation`; aucune remote GitHub
   configurée. `data/`, clés, `.env`, logs et sauvegardes sont ignorés.
-- L'archive SQLite protégée a été restaurée sur copie temporaire et sa clé
-  comparée exactement ; `integrity_check=ok`.
-- `PRAGMA user_version` est géré par une migration additive 0→1. La migration
-  a été testée sur une copie de sauvegarde, puis appliquée à la base réelle
-  après une nouvelle sauvegarde ; intégrité `ok` et lignes métier préservées.
+- Sauvegarde locale fraîche vérifiée ; `integrity_check=ok`. Aucune copie
+  externe ni phrase secrète indépendante n'est configurée.
+- `PRAGMA user_version` est géré par des migrations additives. La migration
+  réelle v1→v2 a été vérifiée sur une copie fraîche, puis appliquée après une
+  nouvelle sauvegarde ; intégrité `ok` et comptes métier préservés.
 - Le candidat d'hystérésis Trending est stocké avec son compteur de
   confirmations dans `trend_products`.
 - Les tâches Trending ont des prochaines exécutions persistées : recalcul
@@ -59,7 +59,14 @@ Version applicative : `0.4.4` (source unique : `app/__init__.py`).
 - Les opérations HTTP mutantes contrôlent hôte local et origine ; le serveur
   `run.py` écoute sur `127.0.0.1`.
 - Les listes Produits et Sync utilisent une pagination serveur de 50 éléments.
-- Dernière suite complète validée : 266 tests.
+- Le fournisseur CSV #1 est désactivé faute d'instantané fourni. Une reprise
+  en attente a été annulée avec trace ; l'historique des tâches échouées est
+  préservé.
+- Le serveur a été redémarré sur `127.0.0.1:8010`; `/api/health` annonce 0.4.5
+  et les pages principales/Trending vérifiées répondent HTTP 200.
+- Finance/Ads/Assistant/Support/Studio/Comptes/Publication existent comme
+  modules de travail mais ne sont pas reliés à des routes/UI complètes.
+- Dernière suite complète validée : 282 tests.
 
 ## États
 

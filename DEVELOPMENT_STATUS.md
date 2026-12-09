@@ -1,6 +1,6 @@
 # DROPMASTER — État du développement
 
-Dernière mise à jour : Sprint 0 — Reliability Foundation (version 0.4.4).
+Dernière mise à jour : Reliability fixes / 1.0 groundwork (version 0.4.5).
 Ce fichier distingue explicitement trois états : **réel**, **simulé**, **non connecté**.
 Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
 
@@ -14,11 +14,31 @@ Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
 
 ---
 
+## Reliability fixes — version 0.4.5
+
+- Migration SQLite v1→v2 testée sur une copie de la base réelle puis appliquée
+  à la production après une sauvegarde fraîche : `integrity_check=ok`, produits
+  2→2, commandes 0→0, fournisseurs 1→1, tâches 544→544.
+- La migration préserve les règles historiques `automation_rules` et leurs
+  états désactivés ; les nouvelles colonnes sont additives.
+- Nouvelle sauvegarde locale `.enc` vérifiée ; archives locales DMENC1
+  déchiffrables avec la clé existante. Aucune destination externe ni phrase
+  secrète indépendante n'est configurée sur cette machine.
+- Surveillance CSV du fournisseur #1 désactivée en l'absence de
+  `data/supplier_snapshots/1.csv`. Une reprise en file a été annulée avec une
+  entrée `task_runs`; les 129 tâches déjà échouées sont restées inchangées.
+- `suppliers_due()` ignore les CSV sans source réelle ; le catalogue local
+  n'est plus transformé en instantané prétendument externe.
+- Les modules Finance, Ads, Assistant, Support, Studio, Comptes et Publication
+  restent des modules internes sans routes/UI complètes ; ils ne sont pas
+  présentés comme une version 1.0 livrée.
+- Suite complète : **282 tests réussis**.
+
 ## Socle
 
 | Module | État | Preuve |
 |---|---|---|
-| Base SQLite, migrations additives | Réel | Migration 0→1 testée sur copie, puis appliquée après sauvegarde ; intégrité `ok`, lignes métier préservées |
+| Base SQLite, migrations additives | Réel | Migration 1→2 vérifiée sur copie réelle et appliquée après sauvegarde ; intégrité `ok`, lignes métier préservées |
 | Chiffrement AES-256-GCM, `redact()` | Réel | tests Sprint 1 |
 | Sauvegarde / restauration | Réel | API SQLite backup, restauration sur copie, intégrité et clé vérifiées |
 | Tarification `resolve_price`, marges | Réel | tests Sprint 1 |
@@ -281,9 +301,9 @@ Vérification à la livraison du Sprint 4.4 : **248 tests passent**.
 
 | Sujet | État | Preuve |
 |---|---|---|
-| Version applicative | Réel | `app.__version__ = 0.4.4`, FastAPI et `/api/health` synchronisés |
-| Version SQLite | Réel | `user_version=1`; copie de l'archive 0 migrée, données préservées |
-| Sauvegarde / restauration | Réel | archive protégée, restauration d'essai, 32 octets de clé identiques, intégrité OK |
+| Version applicative | Réel | `app.__version__ = 0.4.5`, FastAPI et `/api/health` utilisent la même source |
+| Version SQLite | Réel | `user_version=2`; copie réelle v1→v2 migrée, données préservées |
+| Sauvegarde / restauration | Réel | archive locale créée, déchiffrée et vérifiée ; restauration sur copie testée |
 | Hystérésis Trending | Réel | compteur persistant, candidats interrompus/remplacés et transitions testés |
 | Planification Trending | Réel | 240 min (recalcul), 60 min (watchlists), prochaine échéance persistée |
 | Tâches | Réel | statuts `success/partial/failed/skipped_no_source/uncertain`; exécution exacte par ID |
@@ -300,9 +320,9 @@ complète avant et page de 50 après :
 | 5 000 | 11,19 ms → 4,99 ms | 5,00 ms → 4,87 ms |
 | 10 000 | 18,08 ms → 6,35 ms | 5,63 ms → 5,36 ms |
 
-Suite complète : **266 tests réussis**. La migration a d'abord été vérifiée
-sur une copie restaurée (`user_version` 0→1, intégrité `ok`, clé identique,
-comptes de lignes métier inchangés). Après une sauvegarde fraîche, le serveur
-a été redémarré et la base réelle a migré de `user_version=0` à `1` ;
-`integrity_check=ok` et les comptes de lignes métier correspondent à la
-sauvegarde préalable.
+Suite complète : **282 tests réussis**. La migration de la base réelle a été
+vérifiée sur une copie fraîche (`user_version` 1→2, intégrité `ok`, clé
+présente, comptes de lignes métier inchangés), puis appliquée à la production
+après une nouvelle sauvegarde. Après redémarrage, `/api/health` retourne HTTP
+200 et la version 0.4.5 ; les 17 pages principales et Trending vérifiées
+retournent HTTP 200.

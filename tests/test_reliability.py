@@ -3,10 +3,13 @@ from __future__ import annotations
 
 from contextlib import closing
 
+import httpx
 from fastapi.testclient import TestClient
 import pytest
 
-from app import db, tasks
+from app import automation, db, tasks
+from app.connectors import get_store_connector
+from app.connectors.others import EbayConnector, EtsyConnector, WixConnector
 from app.main import app
 
 
@@ -41,6 +44,111 @@ def test_schema_version_is_recorded_and_reinitialization_preserves_data():
     columns = {row["name"] for row in db.query(
         "PRAGMA table_info(trend_products)")}
     assert {"pending_classification", "pending_confirmation_count"} <= columns
+
+
+def test_migration_depuis_v1_cree_les_tables_v2_sans_perdre_les_produits(
+        tmp_path, monkeypatch):
+    data_dir = tmp_path / "migration"
+    monkeypatch.setattr(db, "DATA_DIR", data_dir)
+    monkeypatch.setattr(db, "DB_PATH", data_dir / "migration.db")
+    with closing(db.connect()) as conn, conn:
+        conn.executescript(db.SCHEMA_PATH.read_text(encoding="utf-8"))
+        conn.execute("INSERT INTO products(title) VALUES (?)",
+                     ("migration preserved",))
+        conn.execute(
+            """INSERT INTO automation_rules(name, is_active, trigger_type)
+               VALUES ('legacy rule', 0, 'price_change')"""
+        )
+        conn.execute("PRAGMA user_version = 1")
+
+    db.init_db()
+
+    assert db.one("PRAGMA user_version")[0] == 2
+    assert db.one(
+        "SELECT title FROM products WHERE title = ?",
+        ("migration preserved",),
+    )[0] == "migration preserved"
+    legacy_rule = db.one(
+        "SELECT enabled, trigger_kind FROM automation_rules WHERE name = ?",
+        ("legacy rule",),
+    )
+    assert legacy_rule["enabled"] == 0
+    assert legacy_rule["trigger_kind"] is None
+    rule_id = automation.create_rule(
+        "new rule", "supplier_price", {}, [{"kind": "notify"}])
+    assert db.one(
+        "SELECT trigger_type, trigger_kind FROM automation_rules WHERE id = ?",
+        (rule_id,),
+    )[:] == ("supplier_price", "supplier_price")
+    automation.toggle(rule_id, False)
+    assert db.one(
+        "SELECT is_active, enabled FROM automation_rules WHERE id = ?",
+        (rule_id,),
+    )[:] == (0, 0)
+    tables = {row["name"] for row in db.query(
+        "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert {"support_tickets", "automation_rules", "ads_records", "ai_jobs"} <= tables
+
+
+def test_csv_supplier_without_snapshot_is_not_scheduled_or_fabricated(
+        tmp_path, monkeypatch):
+    data_dir = tmp_path / "supplier-data"
+    monkeypatch.setattr(db, "DATA_DIR", data_dir)
+    supplier_id = db.execute(
+        """INSERT INTO suppliers(slug, name, connector_type)
+           VALUES ('missing-snapshot-test', 'Missing snapshot', 'csv')"""
+    )
+    db.execute(
+        "INSERT INTO supplier_monitor_settings(supplier_id) VALUES (?)",
+        (supplier_id,),
+    )
+    db.execute(
+        """INSERT INTO supplier_products(supplier_id, external_id, title, cost)
+           VALUES (?, 'product-1', 'Local catalog only', 10)""",
+        (supplier_id,),
+    )
+
+    from app import monitoring
+
+    assert supplier_id not in {row["id"] for row in monitoring.suppliers_due()}
+    report = monitoring.check_supplier(supplier_id)
+    snapshot = data_dir / "supplier_snapshots" / f"{supplier_id}.csv"
+
+    assert report.skipped_no_source is True
+    assert report.result_status == "skipped_no_source"
+    assert not snapshot.exists()
+
+
+@pytest.mark.parametrize("connector_type", [
+    EbayConnector, EtsyConnector, WixConnector,
+])
+def test_store_connector_httpx_transport_is_injectable(connector_type):
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"ok": True})
+    )
+    connector = connector_type(
+        {}, {"oauth_token": "test-token", "api_token": "test-token"},
+        transport,
+    )
+
+    result = connector.test_connection()
+
+    assert result.ok is True
+
+
+def test_store_connector_instances_use_registered_channel_and_capabilities():
+    shopify = get_store_connector({"channel": "shopify"}, {})
+    woocommerce = get_store_connector({"channel": "woocommerce"}, {})
+    ebay = get_store_connector({"channel": "ebay_api"}, {})
+
+    assert shopify.channel == "shopify"
+    assert shopify.supports("tracking")
+    assert not shopify.supports("messages")
+    assert woocommerce.channel == "woocommerce"
+    assert woocommerce.supports("products")
+    assert not woocommerce.supports("orders")
+    assert ebay.channel == "ebay"
+    assert ebay.capabilities == set()
 
 
 def test_planification_trending_respecte_l_intervalle_et_evite_les_doublons():

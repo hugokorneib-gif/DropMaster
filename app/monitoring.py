@@ -49,6 +49,8 @@ class CheckReport:
     blocked: int = 0
     failed_rows: int = 0
     unreachable: str = ""
+    skipped_no_source: bool = False
+    result_status: str | None = None
     messages: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -62,6 +64,8 @@ class CheckReport:
             "blocked": self.blocked,
             "failed_rows": self.failed_rows,
             "unreachable": self.unreachable,
+            "skipped_no_source": self.skipped_no_source,
+            "result_status": self.result_status,
             "messages": self.messages[:20],
         }
 
@@ -126,6 +130,10 @@ def suppliers_due() -> list[dict]:
     )
     due = []
     for row in rows:
+        if row["connector_type"] == "csv":
+            snapshot = db.DATA_DIR / "supplier_snapshots" / f"{row['id']}.csv"
+            if not snapshot.is_file():
+                continue
         interval = int(row["interval_minutes"] or DEFAULT_INTERVAL_MINUTES)
         if _minutes_since(row["last_run_at"]) >= interval:
             due.append(dict(row))
@@ -174,6 +182,11 @@ def check_supplier(
     if observations is None:
         observations = _fetch_observations(dict(supplier), products, report)
         if observations is None:
+            if report.skipped_no_source:
+                report.ok = True
+                report.result_status = "skipped_no_source"
+                _log_pass(supplier_id, report, dry_run)
+                return report
             _mark_unreachable(supplier_id, report.unreachable, dry_run)
             report.ok = False
             _log_pass(supplier_id, report, dry_run)
@@ -232,11 +245,18 @@ def check_supplier(
 
 def _fetch_observations(supplier: dict, products: list,
                         report: CheckReport) -> list[dict] | None:
+    from .connectors.supplier_base import SupplierNotSupported
+
     try:
         credentials = _credentials(supplier["id"])
         connector = get_supplier_connector(supplier, credentials)
         ids = [row["external_id"] for row in products]
         return connector.check_price_stock(ids)
+    except SupplierNotSupported as exc:
+        report.skipped_no_source = True
+        report.unreachable = str(exc)
+        report.messages.append(str(exc))
+        return None
     except Exception as exc:
         report.unreachable = f"{type(exc).__name__}: {exc}"
         return None
@@ -311,6 +331,18 @@ def _apply_price(sp, observation: Observation, settings: dict,
         return
 
     delta_pct = ((new_total - old_total) / old_total * 100) if old_total else 0.0
+    if not dry_run:
+        from . import automation
+        automation.handle_event("supplier_price", {
+            "supplier_id": sp["supplier_id"],
+            "supplier_product_id": sp["id"],
+            "entity_type": "supplier_product",
+            "entity_id": sp["id"],
+            "delta_pct": delta_pct,
+            "old_total": old_total,
+            "new_total": new_total,
+            "dedup": f"{sp['id']}:{round(delta_pct, 1)}",
+        })
     report.price_changes += 1
     report.messages.append(
         f"{sp['external_id']}: {old_total:.2f} € → {new_total:.2f} €"

@@ -1,6 +1,7 @@
-# DROPMASTER — plateforme locale (version 0.4.4)
+# DROPMASTER — plateforme locale (version 0.4.5)
 
-Logiciel local de gestion dropshipping. **Python + FastAPI + SQLite**, aucune donnée envoyée sur Internet (sauf le test de connexion d'une boutique, qui appelle réellement son API).
+Logiciel local de gestion dropshipping. **Python + FastAPI + SQLite**. Les
+tests de connexion d'une boutique configurée contactent son API réelle.
 
 La version applicative unique est déclarée dans `app/__init__.py`.
 
@@ -23,12 +24,12 @@ Sous Windows, si `python` est un alias cassé, utilise le chemin réel :
 | Module | État | Détail |
 |---|---|---|
 | Dashboard | ✅ | KPI, alertes, derniers imports, dernières erreurs |
-| Boutiques | ✅ | CRUD, test de connexion réel (Shopify opérationnel, autres canaux honnêtes) |
+| Boutiques | ✅ | CRUD et tests de connexion ; les intégrations hors Shopify ne sont pas validées en production |
 | Fournisseurs | ✅ | CRUD, connecteurs déclarés, clé API chiffrée |
 | Import CSV | ✅ | mapping auto ou manuel, doublons, brouillons, traçabilité ligne par ligne |
 | Tarification | ✅ | formule AutoDS `S = (C + C×M + P) / (1 − F) + K`, règles, simulateur |
 | Produits & brouillons | ✅ | liste, recalcul de prix, export Shopify |
-| Sauvegarde | ✅ | ZIP (base + clé), restauration avec filet de sécurité |
+| Sauvegarde | ✅ | Archive chiffrée, restauration avec filet de sécurité |
 | Erreurs & logs | ✅ | table `error_logs` + `data/logs/app.log` (rotation 5 × 2 Mo) |
 
 ## Les trois exigences du Sprint 1
@@ -83,7 +84,9 @@ Ajouter Shopify/eBay/Amazon/AliExpress/CJ ne demande aucune réécriture du mote
 python -m pytest -q
 ```
 
-**35 tests** : formule de référence (C=20, M=10 %, P=5, F=15 % → 31,76 €), arrondis, blocages, sélection de règles, chiffrement, non-divulgation des jetons, import/déduplication/historique, routes HTTP, sauvegarde/restauration.
+La suite couvre la tarification, les imports, les connecteurs, les routes,
+les tâches, les migrations et la sauvegarde/restauration. Le résultat actuel
+figure dans « Reliability fixes — version 0.4.5 ».
 
 ## Fichiers de données
 
@@ -91,11 +94,27 @@ python -m pytest -q
 |---|---|
 | `data/dropmaster.db` | base SQLite (WAL) |
 | `data/secret.key` | clé de chiffrement |
-| `data/backups/*.zip` | sauvegardes (base + clé) |
+| `data/backups/*.enc` | sauvegardes chiffrées (base + clé incluse dans l'archive chiffrée) |
+| `data/backups/*.zip` | anciennes sauvegardes non chiffrées |
 | `data/logs/app.log` | journal applicatif |
 | `data/images/` | images locales (phase 2) |
 
-**Sauvegarde = archive ZIP.** Elle contient la clé : la traiter comme un secret.
+Les nouvelles sauvegardes sont chiffrées en AES-256-GCM. La clé `secret.key`
+est incluse dans l'archive chiffrée pour permettre la restauration des identifiants.
+Les anciennes archives ZIP restent restaurables.
+
+### Copie portable hors de la machine
+
+Sans configuration, une sauvegarde locale utilise la clé d'application et n'est
+pas portable vers une autre machine. Pour une copie externe restaurable,
+configurer `DROPMASTER_BACKUP_PASSPHRASE` dans l'environnement du serveur et
+`DROPMASTER_BACKUP_COPY` vers un disque externe ou un stockage sécurisé monté.
+La phrase secrète n'est pas enregistrée dans l'archive : la conserver dans un
+gestionnaire de mots de passe distinct. DropMaster refuse la copie externe si
+la phrase manque ou si l'archive est demandée sans chiffrement.
+
+Format portable : AES-256-GCM avec clé dérivée par PBKDF2-HMAC-SHA256. Le format
+historique DMENC1 reste lisible sur la machine contenant la clé d'application.
 
 ## Limites assumées du Sprint 1
 
@@ -347,9 +366,15 @@ Les appels Shopify restent **simulés** tant qu'aucun jeton réel n'a été vali
 
 - Sauvegarde SQLite cohérente restaurée et vérifiée sur une copie temporaire ;
   clé de chiffrement identique (32 octets), `integrity_check=ok`.
-- Version SQLite enregistrée (`PRAGMA user_version=1`) ; migration vérifiée sur
-  une copie de sauvegarde, puis appliquée à la base réelle au redémarrage après
-  une nouvelle sauvegarde. Intégrité `ok`, lignes métier préservées.
+- Version SQLite enregistrée (`PRAGMA user_version=2`) ; migration v1→v2
+  vérifiée sur une copie de la base réelle, puis appliquée après une sauvegarde
+  fraîche. Intégrité `ok`, lignes métier préservées.
+- Dernière sauvegarde réelle créée localement et déchiffrée avec la clé locale.
+  Aucune copie externe n'est configurée. Le format portable par phrase secrète
+  est disponible, mais n'a pas été utilisé pour ces archives.
+- Surveillance CSV du fournisseur #1 désactivée car aucun instantané fourni
+  par l'opérateur n'existe. Une reprise en attente a été annulée avec une trace ;
+  les 129 tâches déjà échouées n'ont pas été réécrites.
 - Hystérésis Trending persistante : candidat et confirmations survivent aux
   exécutions, transitions historisées une seule fois.
 - Planification Trending configurable : valeurs par défaut 240 min et 60 min,
@@ -361,7 +386,7 @@ Les appels Shopify restent **simulés** tant qu'aucun jeton réel n'a été vali
   `run.py` reste lié à `127.0.0.1`. Il n'y a pas d'authentification multi-utilisateur.
 - Pagination serveur de 50 produits et 50 annonces Sync ; le sélecteur Sync
   recherche les produits et ne charge plus tout le catalogue.
-- **Vérification actuelle : 266 tests passent** (`pytest -q`).
+- **Vérification actuelle : 282 tests passent** (`pytest -q`).
 - Mesures sur base temporaire :
 
 | Enregistrements | Produits complets → page 50 | Sync (200 → 50 annonces) |

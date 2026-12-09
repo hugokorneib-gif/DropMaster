@@ -106,7 +106,7 @@ def _err_text(errors: list[dict]) -> str:
 
 class ShopifyConnector(StoreConnector):
     channel = "shopify"
-    capabilities = {"products", "prices", "stock", "orders", "tracking", "messages"}
+    capabilities = {"products", "prices", "stock", "orders", "tracking"}
     requires = ("domain", "token")
 
     # --- contexte -------------------------------------------------------

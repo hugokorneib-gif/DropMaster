@@ -97,7 +97,7 @@ def layout(active: str, title: str, body: str, msg: str = "", err: str = "") -> 
 <div class="app"><nav>
   <div class="brand">DROP<span>MASTER</span></div>
   {links}
-  <div class="foot">v0.4 · Sprint 4.4<br>base locale</div>
+  <div class="foot">v0.4.5 · Sprint 4.4<br>base locale</div>
 </nav><main><h1>{e(title)}</h1>{flash}{body}</main></div></body></html>"""
 
 

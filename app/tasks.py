@@ -47,6 +47,8 @@ def _result_status(report, kind: str) -> str:
                 for field in ("analysed", "created", "updated", "checked",
                               "pulled", "pushed", "imported", "processed"))
             return "partial" if progress else "failed"
+        if report.get("skipped_no_source"):
+            return "skipped_no_source"
         if report.get("ok") is False:
             return "failed"
         state = report.get("state")
@@ -61,6 +63,8 @@ def _result_status(report, kind: str) -> str:
     explicit = getattr(report, "result_status", None)
     if explicit in RESULT_STATUSES:
         return explicit
+    if getattr(report, "skipped_no_source", False):
+        return "skipped_no_source"
     if getattr(report, "uncertain", False):
         return "uncertain"
     errors = int(getattr(report, "errors", 0) or 0)
@@ -449,6 +453,12 @@ def _dispatch(kind: str, task: dict):
         from .research import trend_service
         trend_service.scan_watchlists()
         return {"ok": True, "message": "Analyse des watchlists terminée."}
+    if kind == "publish_scheduled":
+        from . import publishing
+        return publishing.run_due()
+    if kind == "automation_tick":
+        from . import automation
+        return automation.run_due()
     raise TaskFailed(f"type de tâche inconnu: {kind}")
 
 

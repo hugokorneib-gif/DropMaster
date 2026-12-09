@@ -1159,11 +1159,12 @@ def backup_download(name: str):
 
     safe = Path(name).name
     target = backup.BACKUP_DIR / safe
-    if not target.exists() or not safe.endswith(".zip"):
+    if not target.exists() or Path(safe).suffix.lower() not in {".zip", ".enc"}:
         return redirect("/backup", err="Fichier introuvable.")
     return Response(
         target.read_bytes(),
-        media_type="application/zip",
+        media_type=("application/octet-stream" if safe.lower().endswith(".enc")
+                    else "application/zip"),
         headers={"Content-Disposition": f"attachment; filename={safe}"},
     )
 

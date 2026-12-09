@@ -56,6 +56,11 @@ class StoreConnector:
     capabilities: set[str] = field(default_factory=set)
     requires: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        self.channel = type(self).channel
+        self.capabilities = set(type(self).capabilities)
+        self.requires = type(self).requires
+
     # --- capacité -------------------------------------------------------
     def supports(self, capability: str) -> bool:
         return capability in self.capabilities

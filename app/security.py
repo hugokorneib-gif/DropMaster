@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import re
 import secrets
@@ -32,6 +33,64 @@ def _load_key() -> bytes:
     except OSError:
         pass
     return key
+
+
+LEGACY_BACKUP_MAGIC = b"DMENC1"
+BACKUP_MAGIC = b"DMENC2"
+BACKUP_AAD = b"dropmaster-backup-v1"
+_BACKUP_SALT_BYTES = 16
+_BACKUP_KDF_ITERATIONS = 600_000
+
+
+def encrypt_bytes(data: bytes, aad: bytes = BACKUP_AAD) -> bytes:
+    """Chiffre un blob; une phrase indépendante rend l'archive portable."""
+    passphrase = os.environ.get("DROPMASTER_BACKUP_PASSPHRASE")
+    if passphrase:
+        salt = secrets.token_bytes(_BACKUP_SALT_BYTES)
+        key = hashlib.pbkdf2_hmac(
+            "sha256", passphrase.encode("utf-8"), salt,
+            _BACKUP_KDF_ITERATIONS, dklen=32,
+        )
+        nonce = secrets.token_bytes(_NONCE_BYTES)
+        ct = AESGCM(key).encrypt(nonce, data, aad)
+        return BACKUP_MAGIC + salt + nonce + ct
+
+    key = _load_key()
+    nonce = secrets.token_bytes(_NONCE_BYTES)
+    ct = AESGCM(key).encrypt(nonce, data, aad)
+    return LEGACY_BACKUP_MAGIC + nonce + ct
+
+
+def decrypt_bytes(data: bytes, aad: bytes = BACKUP_AAD) -> bytes:
+    if data.startswith(BACKUP_MAGIC):
+        passphrase = os.environ.get("DROPMASTER_BACKUP_PASSPHRASE")
+        header_bytes = len(BACKUP_MAGIC) + _BACKUP_SALT_BYTES + _NONCE_BYTES
+        if not passphrase:
+            raise ValueError(
+                "DROPMASTER_BACKUP_PASSPHRASE est requise pour cette sauvegarde"
+            )
+        if len(data) <= header_bytes:
+            raise ValueError("archive chiffrée invalide")
+        offset = len(BACKUP_MAGIC)
+        salt = data[offset:offset + _BACKUP_SALT_BYTES]
+        nonce_start = offset + _BACKUP_SALT_BYTES
+        nonce = data[nonce_start:nonce_start + _NONCE_BYTES]
+        key = hashlib.pbkdf2_hmac(
+            "sha256", passphrase.encode("utf-8"), salt,
+            _BACKUP_KDF_ITERATIONS, dklen=32,
+        )
+        return AESGCM(key).decrypt(nonce, data[header_bytes:], aad)
+    if not data.startswith(LEGACY_BACKUP_MAGIC):
+        raise ValueError("archive non chiffrée au format DropMaster")
+    raw = data[len(LEGACY_BACKUP_MAGIC):]
+    if len(raw) <= _NONCE_BYTES:
+        raise ValueError("archive chiffrée invalide")
+    nonce, ct = raw[:_NONCE_BYTES], raw[_NONCE_BYTES:]
+    return AESGCM(_load_key()).decrypt(nonce, ct, aad)
+
+
+def is_encrypted_blob(data: bytes) -> bool:
+    return bool(data) and data.startswith((BACKUP_MAGIC, LEGACY_BACKUP_MAGIC))
 
 
 def encrypt(plaintext: str) -> str:

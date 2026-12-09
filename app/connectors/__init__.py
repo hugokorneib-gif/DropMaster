@@ -6,7 +6,8 @@ du moteur ne doit connaître les canaux par leur nom.
 from __future__ import annotations
 
 from .others import (
-    AmazonConnector, EbayConnector, EbayMipConnector, FacebookMarketplaceConnector,
+    AmazonConnector, EbayConnector, EbayMipConnector, EtsyConnector,
+    FacebookMarketplaceConnector, TikTokShopConnector, WixConnector,
 )
 from .shopify import ShopifyConnector
 from .store_base import NotSupported, StoreConnector
@@ -14,12 +15,17 @@ from .supplier_base import (
     AliExpressConnector, CjConnector, CsvSupplierConnector, GenericApiConnector,
     SupplierConnector,
 )
+from .woocommerce import WooCommerceConnector
 
 STORE_CONNECTORS: dict[str, type[StoreConnector]] = {
     "shopify": ShopifyConnector,
     "ebay_api": EbayConnector,
     "ebay_mip": EbayMipConnector,
     "amazon": AmazonConnector,
+    "etsy": EtsyConnector,
+    "tiktok_shop": TikTokShopConnector,
+    "woocommerce": WooCommerceConnector,
+    "wix": WixConnector,
     "facebook_marketplace": FacebookMarketplaceConnector,
 }
 

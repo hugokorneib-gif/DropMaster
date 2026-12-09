@@ -11,13 +11,15 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("DROPMASTER_DATA", ROOT / "data"))
 DB_PATH = Path(os.environ.get("DROPMASTER_DB", DATA_DIR / "dropmaster.db"))
 SCHEMA_PATH = ROOT / "schema.sql"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def ensure_dirs() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     (DATA_DIR / "backups").mkdir(parents=True, exist_ok=True)
     (DATA_DIR / "images").mkdir(parents=True, exist_ok=True)
+    (DATA_DIR / "supplier_snapshots").mkdir(parents=True, exist_ok=True)
+    (DATA_DIR / "ads_imports").mkdir(parents=True, exist_ok=True)
 
 
 def connect() -> sqlite3.Connection:
@@ -437,6 +439,115 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_supplier_reliability_lookup "
         "ON supplier_reliability_scores(supplier_id, supplier_product_id, id DESC)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS support_tickets ("
+        " id INTEGER PRIMARY KEY,"
+        " store_id INTEGER REFERENCES stores(id) ON DELETE SET NULL,"
+        " order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,"
+        " channel TEXT, subject TEXT NOT NULL, customer_name TEXT,"
+        " status TEXT NOT NULL DEFAULT 'open'"
+        "   CHECK (status IN ('open','pending','waiting','resolved','closed')),"
+        " priority TEXT NOT NULL DEFAULT 'normal'"
+        "   CHECK (priority IN ('low','normal','high','urgent')),"
+        " assignee TEXT, tags TEXT, notes TEXT,"
+        " created_at TEXT NOT NULL DEFAULT (datetime('now')),"
+        " updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS support_messages ("
+        " id INTEGER PRIMARY KEY,"
+        " ticket_id INTEGER NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,"
+        " direction TEXT NOT NULL CHECK (direction IN ('in','out','note')),"
+        " body TEXT NOT NULL, language TEXT, is_template INTEGER NOT NULL DEFAULT 0,"
+        " created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS canned_replies ("
+        " id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL,"
+        " language TEXT NOT NULL DEFAULT 'fr',"
+        " created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS finance_expenses ("
+        " id INTEGER PRIMARY KEY, store_id INTEGER REFERENCES stores(id),"
+        " kind TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'EUR',"
+        " occurred_at TEXT NOT NULL, notes TEXT, source TEXT NOT NULL DEFAULT 'manual',"
+        " created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS automation_rules ("
+        " id INTEGER PRIMARY KEY, name TEXT NOT NULL,"
+        " trigger_kind TEXT NOT NULL, conditions TEXT NOT NULL DEFAULT '{}',"
+        " actions TEXT NOT NULL DEFAULT '[]',"
+        " scope_type TEXT, scope_id INTEGER,"
+        " enabled INTEGER NOT NULL DEFAULT 1,"
+        " last_run_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    for column, ddl in (
+        ("trigger_kind", "trigger_kind TEXT"),
+        ("conditions", "conditions TEXT NOT NULL DEFAULT '{}'"),
+        ("actions", "actions TEXT NOT NULL DEFAULT '[]'"),
+        ("scope_type", "scope_type TEXT"),
+        ("scope_id", "scope_id INTEGER"),
+        ("enabled", "enabled INTEGER NOT NULL DEFAULT 1"),
+    ):
+        _ensure_column(conn, "automation_rules", column, ddl)
+    if "is_active" in {
+        row[1] for row in conn.execute("PRAGMA table_info(automation_rules)")
+    }:
+        conn.execute(
+            "UPDATE automation_rules SET enabled = 0 WHERE is_active = 0"
+        )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS automation_runs ("
+        " id INTEGER PRIMARY KEY,"
+        " rule_id INTEGER NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,"
+        " state TEXT NOT NULL, message TEXT, payload TEXT,"
+        " created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ads_records ("
+        " id INTEGER PRIMARY KEY, platform TEXT NOT NULL,"
+        " product_title TEXT, advertiser TEXT, creative_url TEXT,"
+        " spend REAL, impressions INTEGER, engagement REAL,"
+        " observed_at TEXT, source_id INTEGER REFERENCES data_sources(id),"
+        " is_simulated INTEGER NOT NULL DEFAULT 0, notes TEXT,"
+        " raw_json TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ai_jobs ("
+        " id INTEGER PRIMARY KEY, kind TEXT NOT NULL, prompt TEXT,"
+        " input_json TEXT, output_text TEXT, provider TEXT,"
+        " state TEXT NOT NULL DEFAULT 'done'"
+        "   CHECK (state IN ('queued','running','done','failed')),"
+        " is_simulated INTEGER NOT NULL DEFAULT 0, error TEXT,"
+        " created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS audit_log ("
+        " id INTEGER PRIMARY KEY, actor TEXT NOT NULL DEFAULT 'local',"
+        " action TEXT NOT NULL, entity_type TEXT, entity_id INTEGER,"
+        " detail TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS user_sessions ("
+        " id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),"
+        " token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL,"
+        " created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS product_collections ("
+        " id INTEGER PRIMARY KEY, store_id INTEGER REFERENCES stores(id),"
+        " name TEXT NOT NULL, handle TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS scheduled_publications ("
+        " id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id),"
+        " store_id INTEGER REFERENCES stores(id),"
+        " run_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'queued'"
+        "   CHECK (state IN ('queued','done','cancelled','failed')),"
+        " last_error TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))"
     )
     for source in (
         ("manual", "Saisie manuelle", "manual", 1.0, 0, "available",

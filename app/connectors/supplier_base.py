@@ -103,7 +103,9 @@ class CsvSupplierConnector(SupplierConnector):
         """
         from ..db import DATA_DIR
 
-        return DATA_DIR / "supplier_snapshots" / f"{self.supplier['id']}.csv"
+        path = DATA_DIR / "supplier_snapshots"
+        path.mkdir(parents=True, exist_ok=True)
+        return path / f"{self.supplier['id']}.csv"
 
     def check_price_stock(self, external_ids: list[str]) -> list[dict]:
         import csv
@@ -112,7 +114,8 @@ class CsvSupplierConnector(SupplierConnector):
         if not path.exists():
             raise SupplierNotSupported(
                 f"aucun instantané de contrôle pour ce fournisseur ({path.name}). "
-                "Dépose un CSV external_id;cost;shipping;stock dans data/supplier_snapshots/."
+                "Dépose un CSV external_id;cost;shipping;stock "
+                "dans data/supplier_snapshots/."
             )
         with open(path, encoding="utf-8-sig", newline="") as fh:
             reader = csv.DictReader(fh, delimiter=";")
@@ -130,6 +133,7 @@ class CsvSupplierConnector(SupplierConnector):
                 "stock": _int(row.get("stock")),
                 "available": None if (row.get("stock") or "").strip() == ""
                 else (_int(row.get("stock")) or 0) > 0,
+                "source": "csv_snapshot",
             })
         return observations
 
@@ -170,7 +174,7 @@ class CsvSupplierConnector(SupplierConnector):
 
 class AliExpressConnector(SupplierConnector):
     slug = "aliexpress"
-    capabilities = {"import_url_assisted"}
+    capabilities = {"import_url_assisted", "price", "stock"}
 
     ITEM_RE = re.compile(r"/item/(\d+)")
 
@@ -178,13 +182,27 @@ class AliExpressConnector(SupplierConnector):
         m = self.ITEM_RE.search(url or "")
         return m.group(1) if m else None
 
+    def test_connection(self) -> tuple[bool, str]:
+        if not (self.credentials.get("api_key") or self.credentials.get("app_key")):
+            return False, "Clé Open Platform AliExpress manquante"
+        return False, (
+            "Identifiants présents. L'appel signé Open Platform n'est pas encore "
+            "validé en production : aucun prix distant n'est inventé."
+        )
+
     def import_url(self, url: str) -> SupplierProduct:
         item_id = self.extract_item_id(url)
         if not item_id:
             raise SupplierError("URL AliExpress invalide (identifiant introuvable)")
         raise SupplierNotSupported(
-            "AliExpress: l'import par URL nécessite l'extension navigateur (phase 7). "
-            f"Identifiant détecté: {item_id}"
+            "AliExpress: l'import par URL nécessite une API partenaire autorisée "
+            f"ou l'extension navigateur. Identifiant détecté: {item_id}"
+        )
+
+    def check_price_stock(self, external_ids: list[str]) -> list[dict]:
+        raise SupplierNotSupported(
+            "AliExpress: contrôle prix/stock distant non connecté "
+            "(aucune clé Open Platform validée)."
         )
 
 
@@ -193,11 +211,55 @@ class CjConnector(SupplierConnector):
     capabilities = {"import_api", "price", "stock", "order"}
 
     def test_connection(self) -> tuple[bool, str]:
-        if not self.credentials.get("api_key"):
+        token = self.credentials.get("api_key")
+        if not token:
             return False, "Clé API CJ manquante"
-        return False, "Accès partenaire CJ non implémenté en Sprint 1"
+        import httpx
+
+        try:
+            response = httpx.get(
+                "https://developers.cjdropshipping.com/api2.0/v1/product/list",
+                headers={"CJ-Access-Token": token},
+                params={"pageNum": 1, "pageSize": 1},
+                timeout=20,
+            )
+        except httpx.HTTPError as exc:
+            return False, f"CJ injoignable: {type(exc).__name__}"
+        if response.status_code in (401, 403):
+            return False, f"Jeton CJ refusé (HTTP {response.status_code})"
+        if response.status_code >= 400:
+            return False, f"CJ HTTP {response.status_code}: {response.text[:160]}"
+        return True, f"CJ a répondu HTTP {response.status_code}"
+
+    def check_price_stock(self, external_ids: list[str]) -> list[dict]:
+        ok, message = self.test_connection()
+        if not ok:
+            raise SupplierNotSupported(message)
+        raise SupplierNotSupported(
+            "CJ: connexion testée mais la lecture catalogue n'est pas encore "
+            "validée en production."
+        )
 
 
 class GenericApiConnector(SupplierConnector):
     slug = "api"
     capabilities = {"import_api", "price", "stock"}
+
+    def test_connection(self) -> tuple[bool, str]:
+        base = (self.credentials.get("base_url")
+                or self.supplier.get("notes") or "").strip()
+        token = self.credentials.get("api_key")
+        if not token:
+            return False, "Clé API manquante"
+        if not base:
+            return False, "URL de l'API fournisseur manquante"
+        import httpx
+
+        try:
+            response = httpx.get(
+                base, headers={"Authorization": f"Bearer {token}"}, timeout=20)
+        except httpx.HTTPError as exc:
+            return False, f"API injoignable: {type(exc).__name__}"
+        if response.status_code >= 400:
+            return False, f"API HTTP {response.status_code}"
+        return True, f"API a répondu HTTP {response.status_code}"

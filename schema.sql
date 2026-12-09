@@ -1,4 +1,4 @@
--- DROPMASTER — schéma SQLite v1
+-- DROPMASTER — schéma SQLite initial v1; évolutions versionnées dans app/db.py
 -- Exécution : sqlite3 dropmaster.db < schema.sql
 -- Compatible SQLite 3.35+ (clés étrangères, STRICT non requis pour compat).
 

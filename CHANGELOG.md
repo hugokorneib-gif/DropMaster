@@ -1,5 +1,29 @@
 # Journal des modifications
 
+## 0.4.5 — Reliability fixes and 1.0 groundwork
+
+- Passage du schéma SQLite à la version 2 ; migration additive depuis v1,
+  avec conservation des règles d'automatisation historiques.
+- Sauvegardes locales chiffrées conservées, format portable disponible avec
+  `DROPMASTER_BACKUP_PASSPHRASE`; copie externe refusée sans clé indépendante.
+- Noms de sauvegarde uniques et création exclusive pour ne jamais écraser une archive.
+- Surveillance CSV suspendue quand l'instantané fourni par l'opérateur manque ;
+  aucune donnée du catalogue local n'est transformée en source externe.
+- Suppression de la clôture automatique des tâches échouées et de la reprise
+  qui modifiait leur historique.
+- Corrections de compatibilité HTTPX, métadonnées des connecteurs, marge
+  financière, attribution des bénéfices produits, import Ads et signalement
+  d'échec Ollama.
+- Version applicative maintenue à 0.4.5 : l'interface 1.0 et les intégrations
+  tierces ne sont pas déclarées livrées.
+- Migration v1→v2 appliquée à la base réelle après sauvegarde fraîche ;
+  `integrity_check=ok` et comptes produits, commandes, fournisseurs et tâches
+  inchangés. Surveillance du fournisseur CSV #1 désactivée faute de source ;
+  la reprise en attente est tracée comme annulée, les tâches échouées restent
+  inchangées.
+- Validation finale : **282 tests réussis**. Aucune copie de sauvegarde
+  externe n'est configurée.
+
 ## 0.4.4 — Sprint 4.4 / Reliability Foundation
 
 - Centralisation de la version applicative, exposée dans les métadonnées

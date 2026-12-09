@@ -1,6 +1,6 @@
 # DROPMASTER - contexte permanent du projet
 
-Version applicative : `0.4.5` (source unique : `app/__init__.py`).
+Version applicative : `1.0.0` (source unique : `app/__init__.py`).
 
 ## Architecture
 
@@ -62,7 +62,7 @@ Version applicative : `0.4.5` (source unique : `app/__init__.py`).
 - Le fournisseur CSV #1 est désactivé faute d'instantané fourni. Une reprise
   en attente a été annulée avec trace ; l'historique des tâches échouées est
   préservé.
-- Le serveur a été redémarré sur `127.0.0.1:8010`; `/api/health` annonce 0.4.5
+- Le serveur a été redémarré sur `127.0.0.1:8010`; `/api/health` annonce 1.0.0
   et les pages principales/Trending vérifiées répondent HTTP 200.
 - Finance/Ads/Assistant/Support/Studio/Comptes/Publication existent comme
   modules locaux reliés à des routes/UI.

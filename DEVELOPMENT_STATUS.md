@@ -1,6 +1,6 @@
 # DROPMASTER — État du développement
 
-Dernière mise à jour : Reliability fixes / 1.0 groundwork (version 0.4.5).
+Dernière mise à jour : Interface & Experience Upgrade (version 1.0.0).
 Ce fichier distingue explicitement trois états : **réel**, **simulé**, **non connecté**.
 Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
 

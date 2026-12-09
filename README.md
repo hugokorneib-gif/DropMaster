@@ -1,4 +1,4 @@
-# DROPMASTER — plateforme locale (version 0.4.5)
+# DROPMASTER — plateforme locale (version 1.0.0)
 
 Logiciel local de gestion dropshipping. **Python + FastAPI + SQLite**. Les
 tests de connexion d'une boutique configurée contactent son API réelle.

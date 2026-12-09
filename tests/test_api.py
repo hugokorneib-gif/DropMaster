@@ -139,3 +139,18 @@ def test_logs_erreurs_exploitables(client):
     r = client.get("/errors")
     assert r.status_code == 200
     assert "erreur de test" in r.text
+
+
+@pytest.mark.parametrize("path,title", [
+    ("/finance", "Finance"),
+    ("/ads", "Ads Intelligence"),
+    ("/assistant", "Assistant IA"),
+    ("/studio", "AI Studio"),
+    ("/support", "Support"),
+    ("/automation", "Automatisations"),
+    ("/accounts", "Comptes"),
+])
+def test_pages_1_0_locales(client, path, title):
+    response = client.get(path)
+    assert response.status_code == 200
+    assert title in response.text

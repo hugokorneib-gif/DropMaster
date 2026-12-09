@@ -11,7 +11,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import backup, db, fulfillment, monitoring, notifications, orders, scheduler, sync, tasks, views
+from . import (
+    accounts, ads, assistant, automation, backup, db, finance, fulfillment,
+    monitoring, notifications, orders, publishing, scheduler, studio,
+    support, sync, tasks, views,
+)
 from . import research, research_views
 from .research import scoring_service, scoring_views
 from .research import supplier_repository, supplier_service, supplier_views
@@ -130,6 +134,187 @@ def dashboard():
 def health():
     return {"ok": True, "app": "DROPMASTER", "version": __version__,
             "db": str(db.DB_PATH)}
+
+
+# -------------------------------------------------------- modules 1.0 locaux
+@app.get("/finance", response_class=HTMLResponse)
+def finance_page(ok: str = "", err: str = ""):
+    return page(views.finance_page(finance.summary(), finance.by_store(),
+                                   finance.expenses(), ok, err))
+
+
+@app.post("/finance/expenses")
+def finance_expense(kind: str = Form(...), amount: str = Form(...),
+                    store_id: int = Form(0), notes: str = Form(""),
+                    occurred_at: str = Form("")):
+    try:
+        value = float(amount.replace(",", "."))
+        finance.add_expense(kind, value, store_id=store_id or None,
+                            notes=notes, occurred_at=occurred_at or None)
+    except (TypeError, ValueError) as exc:
+        return redirect("/finance", err=f"Dépense invalide : {exc}")
+    return redirect("/finance", ok="Dépense enregistrée.")
+
+
+@app.get("/finance/export.csv")
+def finance_export():
+    return Response(
+        finance.accounting_csv(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=dropmaster-finance.csv"},
+    )
+
+
+@app.get("/ads", response_class=HTMLResponse)
+def ads_page(platform: str = "", ok: str = "", err: str = ""):
+    return page(views.ads_page(ads.stats(), ads.list_records(platform or None),
+                               platform, ok, err))
+
+
+@app.post("/ads/import")
+async def ads_import(platform: str = Form(...),
+                     file: UploadFile = File(...)):
+    try:
+        content = (await file.read()).decode("utf-8-sig")
+        report = ads.import_csv(content, platform, file.filename or "")
+    except Exception as exc:
+        return redirect("/ads", err=f"Import Ads impossible : {exc}")
+    return redirect("/ads", ok=f"{report['created']} ligne(s) Ads importée(s), "
+                               f"{report['errors']} erreur(s).")
+
+
+@app.get("/assistant", response_class=HTMLResponse)
+def assistant_page(question: str = "", answer: str = "", evidence: str = ""):
+    return page(views.assistant_page(question, answer, evidence))
+
+
+@app.post("/assistant/ask")
+def assistant_ask(question: str = Form(...)):
+    result = assistant.answer(question)
+    evidence = json.dumps(result["evidence"], ensure_ascii=False)[:4000]
+    return page(views.assistant_page(question, result["answer"], evidence))
+
+
+@app.get("/studio", response_class=HTMLResponse)
+def studio_page(kind: str = "", ok: str = "", err: str = ""):
+    return page(views.studio_page(studio.KINDS, studio.list_jobs(), ok, err))
+
+
+@app.post("/studio/generate")
+def studio_generate(kind: str = Form(...), title: str = Form(""),
+                    cost: str = Form(""), features: str = Form(""),
+                    language: str = Form("fr"), use_ollama: str = Form("")):
+    try:
+        cost_value = float(cost.replace(",", ".")) if cost.strip() else None
+        result = studio.generate(kind, {
+            "title": title,
+            "cost": cost_value,
+            "features": [x.strip() for x in features.splitlines() if x.strip()],
+            "language": language,
+            "use_ollama": bool(use_ollama),
+        })
+    except Exception as exc:
+        return redirect("/studio", err=f"Génération impossible : {exc}")
+    provider = "Ollama local" if not result["is_simulated"] else "modèle local déterministe"
+    return redirect("/studio", ok=f"Génération #{result['id']} avec {provider}.")
+
+
+@app.get("/support", response_class=HTMLResponse)
+def support_page(status: str = "", ok: str = "", err: str = ""):
+    tickets = support.list_tickets(status or None)
+    return page(views.support_page(tickets, support.canned(),
+                                   support.stats(), status, ok, err))
+
+
+@app.post("/support/tickets")
+def support_ticket(subject: str = Form(...), customer_name: str = Form(""),
+                   priority: str = Form("normal"), channel: str = Form(""),
+                   notes: str = Form(""), order_id: int = Form(0),
+                   store_id: int = Form(0)):
+    try:
+        support.create_ticket(subject, store_id=store_id or None,
+                              order_id=order_id or None, channel=channel,
+                              customer_name=customer_name, priority=priority,
+                              notes=notes)
+    except Exception as exc:
+        return redirect("/support", err=f"Ticket impossible : {exc}")
+    return redirect("/support", ok="Ticket support créé.")
+
+
+@app.post("/support/tickets/{ticket_id}/status")
+def support_ticket_status(ticket_id: int, status: str = Form(...)):
+    try:
+        support.set_status(ticket_id, status)
+    except Exception as exc:
+        return redirect("/support", err=f"Statut impossible : {exc}")
+    return redirect("/support", ok="Statut du ticket enregistré.")
+
+
+@app.post("/support/tickets/{ticket_id}/messages")
+def support_ticket_message(ticket_id: int, body: str = Form(...),
+                           direction: str = Form("out")):
+    try:
+        support.add_message(ticket_id, body, direction)
+    except Exception as exc:
+        return redirect("/support", err=f"Message impossible : {exc}")
+    return redirect("/support", ok="Message enregistré.")
+
+
+@app.get("/automation", response_class=HTMLResponse)
+def automation_page(ok: str = "", err: str = ""):
+    return page(views.automation_page(automation.list_rules(),
+                                      automation.runs(),
+                                      publishing.list_jobs(), ok, err))
+
+
+@app.post("/automation/rules")
+def automation_rule(name: str = Form(...), trigger_kind: str = Form(...),
+                    min_price_increase_pct: str = Form(""),
+                    notify_title: str = Form("")):
+    conditions = {}
+    if min_price_increase_pct:
+        conditions["min_price_increase_pct"] = float(min_price_increase_pct)
+    actions = [{"kind": "notify", "title": notify_title or name,
+                "severity": "warning"}]
+    automation.create_rule(name, trigger_kind, conditions, actions)
+    return redirect("/automation", ok="Règle d'automatisation créée.")
+
+
+@app.post("/automation/rules/{rule_id}/toggle")
+def automation_toggle(rule_id: int, enabled: str = Form("")):
+    automation.toggle(rule_id, bool(enabled))
+    return redirect("/automation", ok="Règle mise à jour.")
+
+
+@app.post("/automation/publications")
+def automation_publication(product_id: int = Form(...),
+                           run_at: str = Form(...),
+                           store_id: int = Form(0)):
+    publishing.schedule(product_id, run_at, store_id or None)
+    return redirect("/automation", ok="Publication locale planifiée; aucun envoi distant.")
+
+
+@app.get("/accounts", response_class=HTMLResponse)
+def accounts_page(ok: str = "", err: str = ""):
+    audit_rows = db.query(
+        "SELECT * FROM audit_log ORDER BY id DESC LIMIT 100"
+    )
+    return page(views.accounts_page(accounts.list_users(), audit_rows,
+                                    accounts.auth_required(), ok, err))
+
+
+@app.post("/accounts/users")
+def accounts_create_user(email: str = Form(...),
+                         display_name: str = Form(...),
+                         password: str = Form(...),
+                         role: str = Form("member")):
+    try:
+        accounts.create_user(email, display_name, password, role)
+        accounts.audit("user.created", actor=email, entity_type="user",
+                       detail=f"role={role}")
+    except Exception as exc:
+        return redirect("/accounts", err=f"Compte impossible : {exc}")
+    return redirect("/accounts", ok="Compte local créé.")
 
 
 # ------------------------------------------------------------------ boutiques

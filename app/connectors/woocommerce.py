@@ -23,7 +23,7 @@ def normalize_domain(raw: str) -> str:
 
 class WooCommerceConnector(StoreConnector):
     channel = "woocommerce"
-    capabilities = {"products"}
+    capabilities = {"products", "prices", "stock", "orders"}
     requires = ("consumer_key", "consumer_secret")
 
     @property
@@ -63,6 +63,27 @@ class WooCommerceConnector(StoreConnector):
             raise ConnectorAuthError(f"WooCommerce a refusé le jeton (HTTP {response.status_code})")
         if response.status_code >= 400:
             raise ConnectorError(f"WooCommerce HTTP {response.status_code}: {response.text[:180]}")
+        return response.json()
+
+    def _put(self, path: str, payload: dict) -> Any:
+        key, secret = self._auth()
+        if not key or not secret:
+            raise ConnectorAuthError("clé et secret WooCommerce requis")
+        try:
+            with self._client() as client:
+                response = client.put(self._url(path), json=payload)
+        except httpx.HTTPError as exc:
+            raise ConnectorError(
+                f"WooCommerce injoignable: {type(exc).__name__}"
+            ) from exc
+        if response.status_code in (401, 403):
+            raise ConnectorAuthError(
+                f"WooCommerce a refusé le jeton (HTTP {response.status_code})"
+            )
+        if response.status_code >= 400:
+            raise ConnectorError(
+                f"WooCommerce HTTP {response.status_code}: {response.text[:180]}"
+            )
         return response.json()
 
     def test_connection(self) -> ConnectionResult:
@@ -111,3 +132,60 @@ class WooCommerceConnector(StoreConnector):
                 "variants": variants,
             })
         return listings
+
+    def list_products(self, limit: int = 50) -> list[dict]:
+        products = self._get("products", {"per_page": min(int(limit), 100)})
+        return [
+            {
+                "id": str(product.get("id")),
+                "title": product.get("name"),
+                "variants": [
+                    {
+                        "id": str(product.get("id")),
+                        "price": product.get("price"),
+                        "stock": product.get("stock_quantity"),
+                    }
+                ],
+            }
+            for product in (products or [])
+        ]
+
+    def update_price(self, external_variant_id: str, price: float) -> dict:
+        data = self._put(
+            f"products/{external_variant_id}",
+            {"regular_price": f"{float(price):.2f}"},
+        )
+        return {
+            "id": str(data.get("id")),
+            "price": data.get("regular_price"),
+            "verified": True,
+        }
+
+    def update_stock(self, external_variant_id: str, stock: int,
+                     inventory_item_id: str | None = None) -> dict:
+        data = self._put(
+            f"products/{external_variant_id}",
+            {"stock_quantity": int(stock), "manage_stock": True},
+        )
+        return {
+            "id": str(data.get("id")),
+            "stock": data.get("stock_quantity"),
+            "verified": True,
+        }
+
+    def pull_orders(self, since: str | None = None) -> list[dict]:
+        params: dict[str, Any] = {"per_page": 100, "orderby": "date", "order": "desc"}
+        if since:
+            params["after"] = since
+        orders = self._get("orders", params)
+        return [
+            {
+                "id": str(order.get("id")),
+                "number": str(order.get("number") or order.get("id")),
+                "status": order.get("status"),
+                "currency": order.get("currency"),
+                "total": order.get("total"),
+                "created_at": order.get("date_created"),
+            }
+            for order in (orders or [])
+        ]

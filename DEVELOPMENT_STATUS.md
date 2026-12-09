@@ -14,6 +14,20 @@ Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
 
 ---
 
+## Interface & Experience Upgrade — travail vérifié
+
+- Navigation et shell visuel unifiés sur toutes les pages.
+- Pages locales ajoutées pour Finance, Ads Intelligence, Assistant IA,
+  AI Studio, Support, Automatisations et Comptes.
+- Les routes HTTP et les modules locaux sont couverts par des tests.
+- WooCommerce peut lire les produits/variantes, mettre à jour prix/stock et lire
+  les commandes via REST lorsqu'une boutique test fournit consumer key/secret.
+- Shopify reste validé par transports simulés; aucun test réel n'a été exécuté
+  contre une boutique de production ou développement.
+- Amazon, eBay, TikTok Shop et les fournisseurs distants restent explicitement
+  non validés tant qu'aucun compte sandbox/test autorisé n'est configuré.
+- Suite complète: **289 tests réussis**.
+
 ## Reliability fixes — version 0.4.5
 
 - Migration SQLite v1→v2 testée sur une copie de la base réelle puis appliquée

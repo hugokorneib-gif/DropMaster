@@ -65,8 +65,10 @@ Version applicative : `0.4.5` (source unique : `app/__init__.py`).
 - Le serveur a été redémarré sur `127.0.0.1:8010`; `/api/health` annonce 0.4.5
   et les pages principales/Trending vérifiées répondent HTTP 200.
 - Finance/Ads/Assistant/Support/Studio/Comptes/Publication existent comme
-  modules de travail mais ne sont pas reliés à des routes/UI complètes.
-- Dernière suite complète validée : 282 tests.
+  modules locaux reliés à des routes/UI.
+- WooCommerce supporte produits, prix, stock et lectures de commandes via REST;
+  les opérations restent soumises aux identifiants test autorisés.
+- Dernière suite complète validée : 289 tests.
 
 ## États
 

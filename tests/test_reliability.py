@@ -146,7 +146,9 @@ def test_store_connector_instances_use_registered_channel_and_capabilities():
     assert not shopify.supports("messages")
     assert woocommerce.channel == "woocommerce"
     assert woocommerce.supports("products")
-    assert not woocommerce.supports("orders")
+    assert woocommerce.supports("prices")
+    assert woocommerce.supports("stock")
+    assert woocommerce.supports("orders")
     assert ebay.channel == "ebay"
     assert ebay.capabilities == set()
 

@@ -5,58 +5,35 @@ import html
 import json
 from datetime import datetime
 from urllib.parse import quote
+from . import __version__
 
 from .connectors import channel_label, STORE_CONNECTORS, SUPPLIER_CONNECTORS
 from .pricing import ROUND_MODES
 
 CSS = """
-:root{--bg:#0e1014;--card:#161a21;--line:#252b36;--txt:#e7eaef;--muted:#98a1b1;
---ok:#34d399;--warn:#fbbf24;--bad:#f87171;--accent:#5b8cff;--accent2:#8b5cf6}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.55 system-ui,"Segoe UI",Roboto,sans-serif}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
-.app{display:flex;min-height:100vh}
-nav{width:210px;background:#0b0d11;border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh}
-nav .brand{font-weight:800;letter-spacing:.5px;padding:0 10px 18px;font-size:15px}
-nav .brand span{color:var(--accent)}
-nav a{display:block;padding:9px 10px;border-radius:8px;color:var(--muted);font-weight:600;font-size:13px}
-nav a:hover{background:#141924;color:var(--txt);text-decoration:none}
-nav a.active{background:#182033;color:#fff;box-shadow:inset 2px 0 0 var(--accent)}
-nav .foot{position:absolute;bottom:14px;left:12px;right:12px;font-size:11px;color:#5b6473}
-main{flex:1;padding:26px 32px;max-width:1400px}
-h1{font-size:20px;margin:0 0 4px}
-h2{font-size:15px;margin:26px 0 10px}
-.sub{color:var(--muted);font-size:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
-.kpi .v{font-size:26px;font-weight:800;letter-spacing:-.5px}
-.kpi .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:700}
-.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
-.ok{background:rgba(52,211,153,.14);color:var(--ok)}
-.warn{background:rgba(251,191,36,.14);color:var(--warn)}
-.bad{background:rgba(248,113,113,.14);color:var(--bad)}
-.neutral{background:#222836;color:var(--muted)}
-label{display:block;font-size:11px;color:var(--muted);margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em}
-input,select,textarea{width:100%;background:#0b0e13;border:1px solid var(--line);border-radius:8px;
-color:var(--txt);padding:8px 10px;font:inherit}
-input[type=file]{padding:6px}
-button{background:var(--accent);border:0;color:#fff;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px}
-button.ghost{background:#212838}
-button.danger{background:#3a1d22;color:#ffb4b4}
-form.inline{display:inline}
-.grid{display:grid;gap:10px}
-.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}.g4{grid-template-columns:repeat(4,1fr)}
-.msg{padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px}
-.msg.ok{background:rgba(52,211,153,.1);color:var(--ok);border:1px solid rgba(52,211,153,.25)}
-.msg.bad{background:rgba(248,113,113,.1);color:var(--bad);border:1px solid rgba(248,113,113,.25)}
-.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
-.empty{color:var(--muted);padding:18px 0}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+:root{--bg:#090b10;--card:#121722;--card2:#171d2a;--line:#263044;--txt:#edf1f7;
+--muted:#9aa4b5;--ok:#34d399;--warn:#fbbf24;--bad:#fb7185;--accent:#648cff;--accent2:#9b87f5}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#17213a 0,transparent 28%),var(--bg);color:var(--txt);font:14px/1.55 Inter,system-ui,"Segoe UI",sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.app{display:flex;min-height:100vh}nav{width:224px;background:rgba(8,10,15,.94);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto}
+nav .brand{font-weight:900;letter-spacing:.7px;padding:2px 10px 20px;font-size:17px}nav .brand span{color:var(--accent)}
+nav a{display:block;padding:9px 11px;border-radius:9px;color:var(--muted);font-weight:650;font-size:13px;margin:1px 0}
+nav a:hover{background:var(--card2);color:var(--txt);text-decoration:none}nav a.active{background:linear-gradient(90deg,#1d2a48,#171d2a);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+nav .foot{position:fixed;bottom:12px;width:200px;font-size:11px;color:#667188}
+main{flex:1;padding:28px 34px 48px;max-width:1500px;width:calc(100% - 224px)}h1{font-size:24px;letter-spacing:-.02em;margin:0 0 6px}h2{font-size:16px;margin:24px 0 10px}
+.sub{color:var(--muted);font-size:12px}.card{background:linear-gradient(145deg,var(--card),#10141d);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:0 14px 38px rgba(0,0,0,.12)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:14px;margin:18px 0}.kpi{background:linear-gradient(145deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:16px}
+.kpi .v{font-size:27px;font-weight:850;letter-spacing:-.5px}.kpi .l{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.07em;font-weight:800}
+.badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:800}.ok{background:rgba(52,211,153,.13);color:var(--ok)}.warn{background:rgba(251,191,36,.13);color:var(--warn)}.bad{background:rgba(251,113,133,.13);color:var(--bad)}.neutral{background:#252d3d;color:var(--muted)}
+label{display:block;font-size:10px;color:var(--muted);margin:0 0 5px;text-transform:uppercase;letter-spacing:.07em}input,select,textarea{width:100%;background:#090c12;border:1px solid var(--line);border-radius:9px;color:var(--txt);padding:9px 11px;font:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(100,140,255,.25);border-color:var(--accent)}input[type=file]{padding:6px}button{background:linear-gradient(135deg,var(--accent),#5479dd);border:0;color:#fff;padding:9px 14px;border-radius:9px;font-weight:800;cursor:pointer;font-size:13px}button.ghost{background:#242d3d}button.danger{background:#44242c;color:#ffc1cb}
+form.inline{display:inline}.grid{display:grid;gap:12px}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}.g4{grid-template-columns:repeat(4,1fr)}
+.msg{padding:11px 14px;border-radius:9px;margin-bottom:14px;font-size:13px}.msg.ok{background:rgba(52,211,153,.1);color:var(--ok);border:1px solid rgba(52,211,153,.25)}.msg.bad{background:rgba(251,113,133,.1);color:var(--bad);border:1px solid rgba(251,113,133,.25)}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}.empty{color:var(--muted);padding:18px 0}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:980px){nav{width:188px}main{width:calc(100% - 188px);padding:22px}.kpis{grid-template-columns:repeat(2,1fr)}.g4{grid-template-columns:1fr 1fr}}
+@media(max-width:720px){.app{display:block}nav{position:relative;width:100%;height:auto;display:flex;gap:4px;overflow-x:auto}nav .brand,nav .foot{display:none}nav a{white-space:nowrap}main{width:100%;padding:18px}.g2,.g3,.g4{grid-template-columns:1fr}}
 """
 
 NAV = [
@@ -75,6 +52,13 @@ NAV = [
     ("/notifications", "Notifications"),
     ("/errors", "Erreurs & logs"),
     ("/backup", "Sauvegardes"),
+    ("/finance", "Finance"),
+    ("/ads", "Ads Intelligence"),
+    ("/assistant", "Assistant IA"),
+    ("/studio", "AI Studio"),
+    ("/support", "Support"),
+    ("/automation", "Automatisations"),
+    ("/accounts", "Comptes"),
 ]
 
 
@@ -97,7 +81,7 @@ def layout(active: str, title: str, body: str, msg: str = "", err: str = "") -> 
 <div class="app"><nav>
   <div class="brand">DROP<span>MASTER</span></div>
   {links}
-  <div class="foot">v0.4.5 · Sprint 4.4<br>base locale</div>
+  <div class="foot">v{e(__version__)}<br>base locale</div>
 </nav><main><h1>{e(title)}</h1>{flash}{body}</main></div></body></html>"""
 
 
@@ -1098,3 +1082,205 @@ def order_detail_page(order: dict, variants: list, msg: str = "", err: str = "")
       <th>Motif</th></tr></thead><tbody>{history_rows}</tbody></table></div>
     """
     return layout("/orders", "Commande", body, msg, err)
+
+
+def finance_page(summary: dict, stores: list, expenses: list,
+                 msg: str = "", err: str = "") -> str:
+    kpis = "".join(
+        f'<div class="kpi"><div class="v">{money(summary[k])}</div><div class="l">{label}</div></div>'
+        for k, label in (
+            ("revenue", "Chiffre d'affaires"),
+            ("profit_net", "Bénéfice net"),
+            ("refunds", "Remboursements"),
+            ("ads_spend", "Dépenses Ads"),
+        )
+    )
+    store_rows = "".join(
+        f"<tr><td>{e(r['name'])}</td><td>{e(r['channel'])}</td>"
+        f"<td>{r['orders']}</td><td>{money(r['revenue'])}</td>"
+        f"<td>{money(r['profit'])}</td></tr>" for r in stores
+    ) or '<tr><td colspan="5" class="empty">Aucune donnée boutique.</td></tr>'
+    expense_rows = "".join(
+        f"<tr><td>{e(r['occurred_at'])}</td><td>{e(r['kind'])}</td>"
+        f"<td>{money(r['amount'])}</td><td>{e(r['notes'] or '—')}</td></tr>"
+        for r in expenses
+    ) or '<tr><td colspan="4" class="empty">Aucune dépense manuelle.</td></tr>'
+    body = f"""
+    <div class="sub">Finance locale calculée à partir des commandes et dépenses enregistrées. Aucun taux bancaire ou vente externe n'est inventé.</div>
+    <div class="kpis">{kpis}</div>
+    <div class="card"><h2 style="margin-top:0">Performance par boutique</h2>
+      <table><thead><tr><th>Boutique</th><th>Canal</th><th>Commandes</th><th>CA</th><th>Bénéfice</th></tr></thead><tbody>{store_rows}</tbody></table></div>
+    <div class="card"><h2 style="margin-top:0">Dépenses</h2>
+      <table><thead><tr><th>Date</th><th>Nature</th><th>Montant</th><th>Note</th></tr></thead><tbody>{expense_rows}</tbody></table></div>
+    <div class="card"><h2 style="margin-top:0">Ajouter une dépense</h2>
+      <form method="post" action="/finance/expenses" class="grid g4">
+        <div><label>Nature</label><select name="kind"><option>ads</option><option>shipping</option><option>software</option><option>taxes</option><option>other</option></select></div>
+        <div><label>Montant</label><input name="amount" type="number" step="0.01" required></div>
+        <div><label>Boutique ID</label><input name="store_id" type="number" min="1"></div>
+        <div><label>Date</label><input name="occurred_at" placeholder="AAAA-MM-JJ"></div>
+        <div style="grid-column:1/-1"><label>Note</label><input name="notes"></div>
+        <div><button>Enregistrer</button></div>
+      </form>
+      <div class="row" style="margin-top:12px"><a href="/finance/export.csv"><button type="button" class="ghost">Exporter le journal CSV</button></a></div>
+    </div>"""
+    return layout("/finance", "Finance", body, msg, err)
+
+
+def ads_page(stats: dict, records: list, platform: str = "",
+             msg: str = "", err: str = "") -> str:
+    status = "connecté" if stats["status"] == "available" else "non connecté"
+    rows = "".join(
+        f"<tr><td>{e(r['platform'])}</td><td>{e(r['product_title'] or '—')}</td>"
+        f"<td>{e(r['advertiser'] or '—')}</td><td>{money(r['spend'])}</td>"
+        f"<td>{e(r['impressions'] or '—')}</td><td>{e(r['observed_at'] or '—')}</td></tr>"
+        for r in records
+    ) or '<tr><td colspan="6" class="empty">Aucun import publicitaire.</td></tr>'
+    body = f"""
+    <div class="sub">Source publicitaire : <strong>{e(status)}</strong>. Les données absentes restent vides.</div>
+    <div class="kpis">
+      <div class="kpi"><div class="v">{stats['records']}</div><div class="l">Observations</div></div>
+      <div class="kpi"><div class="v">{money(stats['spend'])}</div><div class="l">Dépenses importées</div></div>
+    </div>
+    <div class="card"><h2 style="margin-top:0">Observations Ads</h2>
+      <form method="get" action="/ads" class="row"><input name="platform" value="{e(platform)}" placeholder="Plateforme" style="max-width:220px"><button class="ghost">Filtrer</button></form>
+      <table style="margin-top:10px"><thead><tr><th>Plateforme</th><th>Produit</th><th>Annonceur</th><th>Dépense</th><th>Impressions</th><th>Observation</th></tr></thead><tbody>{rows}</tbody></table></div>
+    <div class="card"><h2 style="margin-top:0">Importer un CSV autorisé</h2>
+      <form method="post" action="/ads/import" enctype="multipart/form-data" class="grid g3">
+        <div><label>Plateforme</label><input name="platform" required placeholder="meta, tiktok, google"></div>
+        <div><label>Fichier CSV</label><input name="file" type="file" accept=".csv,text/csv" required></div>
+        <div><button style="margin-top:16px">Importer</button></div>
+      </form></div>"""
+    return layout("/ads", "Ads Intelligence", body, msg, err)
+
+
+def assistant_page(question: str = "", answer: str = "", evidence: str = "") -> str:
+    evidence_html = ""
+    if evidence:
+        try:
+            items = json.loads(evidence)
+            evidence_html = "".join(
+                f"<pre class='mono'>{e(json.dumps(item, ensure_ascii=False, indent=2))}</pre>"
+                for item in items
+            )
+        except (json.JSONDecodeError, TypeError):
+            evidence_html = ""
+    body = f"""
+    <div class="sub">Assistant déterministe sur les données locales. Il ne contacte aucun modèle externe et indique les données absentes.</div>
+    <div class="card"><form method="post" action="/assistant/ask" class="row">
+      <input name="question" value="{e(question)}" placeholder="Ex. quels produits sont les moins rentables ?" required style="flex:1">
+      <button>Analyser</button></form></div>
+    {('<div class="card"><h2 style="margin-top:0">Réponse</h2>'+e(answer).replace(chr(10),'<br>')+'<h3>Preuves</h3>'+evidence_html+'</div>') if answer else ''}"""
+    return layout("/assistant", "Assistant IA", body)
+
+
+def studio_page(kinds: dict, jobs: list, msg: str = "", err: str = "") -> str:
+    options = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in kinds.items())
+    rows = "".join(
+        f"<tr><td>#{r['id']}</td><td>{e(r['kind'])}</td><td>{e(r['provider'])}</td>"
+        f"<td>{badge('simulated' if r['is_simulated'] else 'done')}</td>"
+        f"<td class='sub'>{e((r['output_text'] or '')[:180])}</td></tr>"
+        for r in jobs
+    ) or '<tr><td colspan="5" class="empty">Aucune génération.</td></tr>'
+    body = f"""
+    <div class="sub">Ollama est optionnel et reste local. Sans Ollama, les réponses utilisent un modèle déterministe marqué comme tel.</div>
+    <div class="card"><h2 style="margin-top:0">Nouvelle génération</h2>
+      <form method="post" action="/studio/generate" class="grid g2">
+        <div><label>Type</label><select name="kind">{options}</select></div>
+        <div><label>Langue</label><input name="language" value="fr"></div>
+        <div><label>Titre / sujet</label><input name="title" required></div>
+        <div><label>Coût connu</label><input name="cost" type="number" step="0.01"></div>
+        <div style="grid-column:1/-1"><label>Caractéristiques (une par ligne)</label><textarea name="features" rows="5"></textarea></div>
+        <div><label class="row"><input type="checkbox" name="use_ollama" style="width:auto"> utiliser Ollama local</label></div>
+        <div><button>Générer</button></div>
+      </form></div>
+    <div class="card"><h2 style="margin-top:0">Historique</h2>
+      <table><thead><tr><th>#</th><th>Type</th><th>Fournisseur</th><th>État</th><th>Aperçu</th></tr></thead><tbody>{rows}</tbody></table></div>"""
+    return layout("/studio", "AI Studio", body, msg, err)
+
+
+def support_page(tickets: list, canned: list, stats: dict, status: str = "",
+                 msg: str = "", err: str = "") -> str:
+    rows = "".join(
+        f"<tr><td>#{r['id']}</td><td><strong>{e(r['subject'])}</strong><div class='sub'>{e(r['customer_name'] or '—')}</div></td>"
+        f"<td>{badge(r['status'])}</td><td>{badge(r['priority'])}</td>"
+        f"<td><form method='post' action='/support/tickets/{r['id']}/status' class='row'>"
+        f"<select name='status' style='max-width:120px'>"
+        + "".join(f"<option {'selected' if r['status']==s else ''} value='{s}'>{s}</option>" for s in ("open","pending","waiting","resolved","closed"))
+        + f"</select><button class='ghost'>OK</button></form></td>"
+        f"<td><form method='post' action='/support/tickets/{r['id']}/messages' class='row'><input name='body' placeholder='Réponse / note' required><input type='hidden' name='direction' value='out'><button>Envoyer</button></form></td></tr>"
+        for r in tickets
+    ) or '<tr><td colspan="6" class="empty">Aucun ticket.</td></tr>'
+    canned_rows = "".join(
+        f"<tr><td>{e(r['title'])}</td><td>{e(r['body'][:180])}</td></tr>" for r in canned
+    ) or '<tr><td colspan="2" class="empty">Aucune réponse enregistrée.</td></tr>'
+    body = f"""
+    <div class="kpis"><div class="kpi"><div class="v">{stats['total']}</div><div class="l">Tickets</div></div><div class="kpi"><div class="v">{stats['open']}</div><div class="l">Ouverts</div></div></div>
+    <div class="card"><h2 style="margin-top:0">Filtre</h2><form method="get" action="/support" class="row"><select name="status" style="max-width:180px"><option value="">Tous</option>{''.join(f'<option {('selected' if status==s else '')} value="{s}">{s}</option>' for s in ('open','pending','waiting','resolved','closed'))}</select><button class="ghost">Afficher</button></form></div>
+    <div class="card"><h2 style="margin-top:0">Tickets</h2><table><thead><tr><th>#</th><th>Sujet</th><th>Statut</th><th>Priorité</th><th>Changer</th><th>Réponse locale</th></tr></thead><tbody>{rows}</tbody></table></div>
+    <div class="card"><h2 style="margin-top:0">Nouveau ticket</h2><form method="post" action="/support/tickets" class="grid g3">
+      <div><label>Sujet</label><input name="subject" required></div><div><label>Client</label><input name="customer_name"></div><div><label>Priorité</label><select name="priority"><option>normal</option><option>low</option><option>high</option><option>urgent</option></select></div>
+      <div><label>Canal</label><input name="channel" placeholder="email, boutique, chat"></div><div><label>Commande ID</label><input name="order_id" type="number" min="1"></div><div><label>Boutique ID</label><input name="store_id" type="number" min="1"></div>
+      <div style="grid-column:1/-1"><label>Notes</label><textarea name="notes" rows="4"></textarea></div><div><button>Créer</button></div>
+    </form></div>
+    <div class="card"><h2 style="margin-top:0">Réponses enregistrées</h2><table><thead><tr><th>Titre</th><th>Aperçu</th></tr></thead><tbody>{canned_rows}</tbody></table></div>"""
+    return layout("/support", "Support", body, msg, err)
+
+
+def automation_page(rules: list, runs: list, publications: list,
+                   msg: str = "", err: str = "") -> str:
+    rule_rows = "".join(
+        f"<tr><td>{e(r['name'])}</td><td>{e(r['trigger_kind'])}</td>"
+        f"<td>{badge('ok' if r['enabled'] else 'cancelled')}</td>"
+        f"<td><form method='post' action='/automation/rules/{r['id']}/toggle'>"
+        f"<label class='row'><input type='checkbox' name='enabled' {'checked' if r['enabled'] else ''} style='width:auto'> actif</label>"
+        f"<button class='ghost' style='margin-top:6px'>Appliquer</button></form></td></tr>"
+        for r in rules
+    ) or '<tr><td colspan="4" class="empty">Aucune règle.</td></tr>'
+    run_rows = "".join(
+        f"<tr><td>#{r['id']}</td><td>{e(r['rule_id'])}</td><td>{badge(r['state'])}</td><td>{e(r['message'])}</td></tr>"
+        for r in runs
+    ) or '<tr><td colspan="4" class="empty">Aucune exécution.</td></tr>'
+    pub_rows = "".join(
+        f"<tr><td>#{r['id']}</td><td>{e(r['title'])}</td><td>{e(r['run_at'])}</td><td>{badge(r['state'])}</td></tr>"
+        for r in publications
+    ) or '<tr><td colspan="4" class="empty">Aucune publication planifiée.</td></tr>'
+    body = f"""
+    <div class="sub">Les automatisations sont locales. Les publications restent bloquées tant que l'intégration distante n'est pas validée.</div>
+    <div class="card"><h2 style="margin-top:0">Règles</h2><table><thead><tr><th>Nom</th><th>Déclencheur</th><th>État</th><th>Action</th></tr></thead><tbody>{rule_rows}</tbody></table>
+      <form method="post" action="/automation/rules" class="grid g4" style="margin-top:14px">
+        <div><label>Nom</label><input name="name" required></div><div><label>Déclencheur</label><select name="trigger_kind"><option value="price_change">Variation de prix</option><option value="stock_change">Variation de stock</option></select></div>
+        <div><label>Hausse minimum %</label><input name="min_price_increase_pct" type="number" step="0.1"></div><div><label>Titre notification</label><input name="notify_title"></div><div><button>Créer</button></div>
+      </form></div>
+    <div class="card"><h2 style="margin-top:0">Exécutions</h2><table><thead><tr><th>#</th><th>Règle</th><th>État</th><th>Résultat</th></tr></thead><tbody>{run_rows}</tbody></table></div>
+    <div class="card"><h2 style="margin-top:0">Publications programmées</h2><table><thead><tr><th>#</th><th>Produit</th><th>Date</th><th>État</th></tr></thead><tbody>{pub_rows}</tbody></table>
+      <form method="post" action="/automation/publications" class="grid g3" style="margin-top:12px"><div><label>Produit ID</label><input name="product_id" type="number" min="1" required></div><div><label>Date locale</label><input name="run_at" required placeholder="AAAA-MM-JJ HH:MM"></div><div><label>Boutique ID</label><input name="store_id" type="number" min="1"></div><div><button>Planifier localement</button></div></form></div>"""
+    return layout("/automation", "Automatisations", body, msg, err)
+
+
+def accounts_page(users: list, audit_rows: list, login_required: bool,
+                  msg: str = "", err: str = "") -> str:
+    user_rows = "".join(
+        f"<tr><td>{e(r['id'])}</td><td><strong>{e(r['email'])}</strong><div class='sub'>{e(r['display_name'])}</div></td>"
+        f"<td>{badge(r['role'])}</td><td>{e(r['last_login_at'] or 'jamais')}</td></tr>"
+        for r in users
+    ) or '<tr><td colspan="4" class="empty">Aucun compte local configuré.</td></tr>'
+    audit = "".join(
+        f"<tr><td>{e(r['created_at'])}</td><td>{e(r['actor'])}</td>"
+        f"<td>{e(r['action'])}</td><td>{e(r['entity_type'] or '—')} #{e(r['entity_id'] or '—')}</td>"
+        f"<td>{e(r['detail'] or '')}</td></tr>" for r in audit_rows
+    ) or '<tr><td colspan="5" class="empty">Aucune action auditable.</td></tr>'
+    body = f"""
+    <div class="sub">Mode actuel : {'connexion locale exigée par configuration ou compte configuré' if login_required else 'application locale ouverte sur 127.0.0.1'}.</div>
+    <div class="card"><h2 style="margin-top:0">Comptes locaux</h2>
+      <table><thead><tr><th>#</th><th>Utilisateur</th><th>Rôle</th><th>Dernière connexion</th></tr></thead><tbody>{user_rows}</tbody></table></div>
+    <div class="card"><h2 style="margin-top:0">Créer un compte</h2>
+      <form method="post" action="/accounts/users" class="grid g4">
+        <div><label>E-mail</label><input name="email" type="email" required></div>
+        <div><label>Nom</label><input name="display_name" required></div>
+        <div><label>Mot de passe</label><input name="password" type="password" minlength="12" required></div>
+        <div><label>Rôle</label><select name="role"><option>owner</option><option>member</option><option>viewer</option></select></div>
+        <div><button>Créer</button></div>
+      </form></div>
+    <div class="card"><h2 style="margin-top:0">Journal d'audit</h2>
+      <table><thead><tr><th>Date</th><th>Acteur</th><th>Action</th><th>Entité</th><th>Détail</th></tr></thead><tbody>{audit}</tbody></table></div>"""
+    return layout("/accounts", "Comptes", body, msg, err)

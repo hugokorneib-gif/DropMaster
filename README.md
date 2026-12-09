@@ -19,6 +19,18 @@ python run.py
 Sous Windows, si `python` est un alias cassé, utilise le chemin réel :
 `%LOCALAPPDATA%\Programs\Python\Python314\python.exe run.py`
 
+## Interface 1.0 locale
+
+La navigation contient les modules Dashboard, Commandes, Boutiques, Fournisseurs,
+Produits, Recherche, Trending, Finance, Ads, Assistant, AI Studio, Support,
+Automatisations, Comptes, Surveillance, Synchronisation, Tâches, Notifications,
+Erreurs et Sauvegardes.
+
+Ces modules sont locaux et vérifiés. Les sources externes restent distinguées :
+Shopify reste simulé hors environnement réel, WooCommerce utilise REST avec des
+identifiants autorisés, et Amazon/eBay/TikTok/AliExpress nécessitent des comptes
+sandbox ou test avant toute validation réelle.
+
 ## Ce que fait le Sprint 1
 
 | Module | État | Détail |

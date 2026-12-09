@@ -47,3 +47,12 @@
 
 Les flux externes de tendances restent non connectés ; les connecteurs simulés
 restent explicitement identifiés.
+## 1.0 — Interface & Experience Upgrade (avancement vérifié)
+
+- Interface professionnelle unifiée avec navigation étendue.
+- Pages locales ajoutées : Finance, Ads Intelligence, Assistant IA, AI Studio,
+  Support, Automatisations et Comptes.
+- Module WooCommerce étendu à la lecture des produits, prix, stock et commandes.
+- Les intégrations externes restent distinguées jusqu'à validation sur un compte
+  ou sandbox autorisé.
+- Suite complète étendue : 289 tests réussis.

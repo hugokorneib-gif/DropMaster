@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -892,7 +893,7 @@ def create_draft(research_id: int, *, store_id: int | None = None) -> dict:
         "auto_publish": False,
     }
 
-    with db.connect() as conn:
+    with closing(db.connect()) as conn, conn:
         cur = conn.execute(
             """INSERT INTO products
                    (primary_supplier_id, title, description_html, vendor,

@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import io
+import sqlite3
 import zipfile
+from contextlib import closing
 
-from app import backup, db
+from app import backup, db, security
 
 
 def setup_module():
@@ -12,6 +14,7 @@ def setup_module():
 
 
 def test_creation_sauvegarde():
+    security.encrypt("backup-test")
     path = backup.create_backup()
     assert path.exists()
     with zipfile.ZipFile(path) as zf:
@@ -20,6 +23,18 @@ def test_creation_sauvegarde():
     assert "manifest.json" in names
     assert "secret.key" in names
     assert any(b["name"] == path.name for b in backup.list_backups())
+
+
+def test_restauration_reussit_et_preserve_la_cle():
+    security.encrypt("restore-test")
+    key = security.KEY_PATH.read_bytes()
+    path = backup.create_backup()
+
+    backup.restore_backup(path.read_bytes())
+
+    assert security.KEY_PATH.read_bytes() == key
+    with closing(sqlite3.connect(db.DB_PATH)) as conn:
+        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
 def test_restauration_refuse_zip_invalide():

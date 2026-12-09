@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -144,7 +145,7 @@ def import_csv(
         )
 
         try:
-            with db.connect() as conn:
+            with closing(db.connect()) as conn, conn:
                 if existing:
                     conn.execute(
                         """UPDATE supplier_products
@@ -220,7 +221,7 @@ def import_csv(
             breakdown = None
             log_error("pricing", f"{sp.external_id}: {exc}", code="NO_RULE")
 
-        with db.connect() as conn:
+        with closing(db.connect()) as conn, conn:
             cur = conn.execute(
                 """INSERT INTO products(primary_supplier_id, source_product_id, title,
                                         vendor, status, target_price, cost_snapshot,

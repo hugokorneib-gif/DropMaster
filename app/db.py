@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -457,7 +458,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
 def init_db() -> None:
     ensure_dirs()
     sql = SCHEMA_PATH.read_text(encoding="utf-8")
-    with connect() as conn:
+    with closing(connect()) as conn, conn:
         conn.executescript(sql)
         _migrate(conn)
         # règle de prix globale par défaut (une seule fois)
@@ -526,17 +527,17 @@ def init_db() -> None:
 
 
 def query(sql: str, params: tuple = ()) -> list[sqlite3.Row]:
-    with connect() as conn:
+    with closing(connect()) as conn, conn:
         return conn.execute(sql, params).fetchall()
 
 
 def one(sql: str, params: tuple = ()) -> sqlite3.Row | None:
-    with connect() as conn:
+    with closing(connect()) as conn, conn:
         return conn.execute(sql, params).fetchone()
 
 
 def execute(sql: str, params: tuple = ()) -> int:
-    with connect() as conn:
+    with closing(connect()) as conn, conn:
         cur = conn.execute(sql, params)
         conn.commit()
         return cur.lastrowid or 0

@@ -10,6 +10,7 @@ import json
 import threading
 import time
 import traceback
+from contextlib import closing
 from datetime import datetime, timezone
 
 from . import db, monitoring, notifications, orders, sync
@@ -66,7 +67,7 @@ def enqueue(
 
 def claim_next():
     """Réserve atomiquement la tâche la plus prioritaire."""
-    with db.connect() as conn:
+    with closing(db.connect()) as conn, conn:
         row = conn.execute(
             """SELECT * FROM tasks
                WHERE state = 'queued'

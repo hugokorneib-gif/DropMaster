@@ -48,7 +48,8 @@ Version applicative : `0.4.4` (source unique : `app/__init__.py`).
 - L'archive SQLite protégée a été restaurée sur copie temporaire et sa clé
   comparée exactement ; `integrity_check=ok`.
 - `PRAGMA user_version` est géré par une migration additive 0→1. La migration
-  a été testée sur une copie de l'archive, sans toucher la base réelle.
+  a été testée sur une copie de sauvegarde, puis appliquée à la base réelle
+  après une nouvelle sauvegarde ; intégrité `ok` et lignes métier préservées.
 - Le candidat d'hystérésis Trending est stocké avec son compteur de
   confirmations dans `trend_products`.
 - Les tâches Trending ont des prochaines exécutions persistées : recalcul
@@ -58,7 +59,7 @@ Version applicative : `0.4.4` (source unique : `app/__init__.py`).
 - Les opérations HTTP mutantes contrôlent hôte local et origine ; le serveur
   `run.py` écoute sur `127.0.0.1`.
 - Les listes Produits et Sync utilisent une pagination serveur de 50 éléments.
-- Dernière suite complète validée : 265 tests.
+- Dernière suite complète validée : 266 tests.
 
 ## États
 

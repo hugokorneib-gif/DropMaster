@@ -729,9 +729,9 @@ def tasks_page(task_rows: list, runs: list, stats: dict, sched: dict,
     )
     rows = ""
     for t in task_rows:
-        result_badge = ("" if not t.get("result_status")
-                        or t["result_status"] == t["state"]
-                        else badge(t["result_status"]))
+        result_status = t["result_status"]
+        result_badge = ("" if not result_status or result_status == t["state"]
+                        else badge(result_status))
         rows += f"""<tr>
           <td class="mono">#{t['id']}</td><td>{e(t['kind'])}</td>
           <td class="sub">{e(t['target_type'] or '')} {e(t['target_id'] or '')}</td>
@@ -749,7 +749,7 @@ def tasks_page(task_rows: list, runs: list, stats: dict, sched: dict,
     run_rows = "".join(
         f"<tr><td class='sub'>{e(r['created_at'])}</td><td>{e(r['kind'])}</td>"
         f"<td>{badge(r['state'])}"
-        f"{badge(r['result_status']) if r.get('result_status') and r['result_status'] != r['state'] else ''}"
+        f"{badge(r['result_status']) if r['result_status'] and r['result_status'] != r['state'] else ''}"
         f"</td><td class='mono'>{e(r['duration_ms'])} ms</td>"
         f"<td class='sub'>{e((r['message'] or '')[:120])}</td></tr>" for r in runs
     ) or '<tr><td colspan="5" class="empty">Aucune exécution.</td></tr>'

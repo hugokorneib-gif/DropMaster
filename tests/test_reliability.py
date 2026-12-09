@@ -14,6 +14,17 @@ def setup_module():
     db.init_db()
 
 
+def test_tasks_page_renders_sqlite_rows(monkeypatch):
+    monkeypatch.setattr(tasks, "_dispatch", lambda kind, task: {"ok": True})
+    task_id = tasks.enqueue("reliability_page", dedup=False)
+    tasks.run_task(task_id)
+
+    response = TestClient(app).get("/tasks")
+
+    assert response.status_code == 200
+    assert f"#{task_id}" in response.text
+
+
 def test_schema_version_is_recorded_and_reinitialization_preserves_data():
     db.execute(
         "INSERT OR REPLACE INTO app_settings(key, value) VALUES (?, ?)",

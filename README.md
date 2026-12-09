@@ -347,8 +347,9 @@ Les appels Shopify restent **simulés** tant qu'aucun jeton réel n'a été vali
 
 - Sauvegarde SQLite cohérente restaurée et vérifiée sur une copie temporaire ;
   clé de chiffrement identique (32 octets), `integrity_check=ok`.
-- Version SQLite enregistrée (`PRAGMA user_version=1`) ; migration de
-  l'archive antérieure (`user_version=0`) vérifiée sans modifier la base réelle.
+- Version SQLite enregistrée (`PRAGMA user_version=1`) ; migration vérifiée sur
+  une copie de sauvegarde, puis appliquée à la base réelle au redémarrage après
+  une nouvelle sauvegarde. Intégrité `ok`, lignes métier préservées.
 - Hystérésis Trending persistante : candidat et confirmations survivent aux
   exécutions, transitions historisées une seule fois.
 - Planification Trending configurable : valeurs par défaut 240 min et 60 min,
@@ -360,7 +361,7 @@ Les appels Shopify restent **simulés** tant qu'aucun jeton réel n'a été vali
   `run.py` reste lié à `127.0.0.1`. Il n'y a pas d'authentification multi-utilisateur.
 - Pagination serveur de 50 produits et 50 annonces Sync ; le sélecteur Sync
   recherche les produits et ne charge plus tout le catalogue.
-- **Vérification actuelle : 265 tests passent** (`pytest -q`).
+- **Vérification actuelle : 266 tests passent** (`pytest -q`).
 - Mesures sur base temporaire :
 
 | Enregistrements | Produits complets → page 50 | Sync (200 → 50 annonces) |

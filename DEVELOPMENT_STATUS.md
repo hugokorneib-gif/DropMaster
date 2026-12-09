@@ -18,7 +18,7 @@ Aucune fonctionnalité n'est déclarée réelle sans preuve d'exécution.
 
 | Module | État | Preuve |
 |---|---|---|
-| Base SQLite, migrations additives | Réel | `PRAGMA user_version=1`, migration 0→1 testée sur copie d'une sauvegarde |
+| Base SQLite, migrations additives | Réel | Migration 0→1 testée sur copie, puis appliquée après sauvegarde ; intégrité `ok`, lignes métier préservées |
 | Chiffrement AES-256-GCM, `redact()` | Réel | tests Sprint 1 |
 | Sauvegarde / restauration | Réel | API SQLite backup, restauration sur copie, intégrité et clé vérifiées |
 | Tarification `resolve_price`, marges | Réel | tests Sprint 1 |
@@ -300,6 +300,9 @@ complète avant et page de 50 après :
 | 5 000 | 11,19 ms → 4,99 ms | 5,00 ms → 4,87 ms |
 | 10 000 | 18,08 ms → 6,35 ms | 5,63 ms → 5,36 ms |
 
-Suite complète : **265 tests réussis**. La base réelle n'a pas été migrée
-pendant cette vérification ; la migration a été exécutée sur une copie de
-l'archive protégée.
+Suite complète : **266 tests réussis**. La migration a d'abord été vérifiée
+sur une copie restaurée (`user_version` 0→1, intégrité `ok`, clé identique,
+comptes de lignes métier inchangés). Après une sauvegarde fraîche, le serveur
+a été redémarré et la base réelle a migré de `user_version=0` à `1` ;
+`integrity_check=ok` et les comptes de lignes métier correspondent à la
+sauvegarde préalable.

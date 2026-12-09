@@ -18,7 +18,8 @@
 - Pagination serveur des pages Produits et Sync.
 - Tests de pagination sur des bases temporaires de 1 000, 5 000 et 10 000
   enregistrements ; aucune mesure n'a été faite sur la base réelle.
-- Suite complète : 265 tests réussis.
+- Affichage de la page des tâches compatible avec les lignes SQLite.
+- Suite complète : 266 tests réussis.
 
 Les flux externes de tendances restent non connectés ; les connecteurs simulés
 restent explicitement identifiés.

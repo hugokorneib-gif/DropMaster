@@ -38,6 +38,34 @@ Sans compte configuré, l'application reste ouverte uniquement sur
 forcée avec `DROPMASTER_REQUIRE_LOGIN=1`. Les mutations utilisent un cookie de
 session HttpOnly, SameSite Strict, protégé par signature locale.
 
+## Validation Shopify réelle
+
+Pour exécuter le test réel Shopify dans GitHub Actions:
+
+1. Utiliser une boutique test autorisée (boutique Shopify Partner ou boutique de
+   développement/test).
+2. Dans Shopify Admin, ouvrir **Settings > Apps and sales channels >
+   Develop apps**.
+3. Créer une app de test puis configurer les Admin API scopes nécessaires:
+   `read_products`, `write_products`, `read_inventory`, `write_inventory`,
+   `read_orders`, et une portée d'expédition si fulfillment doit être testé.
+4. Installer l'app sur la boutique test.
+5. Copier le jeton Admin API obtenu lors de l'installation. Il commence
+   généralement par `shpat_` pour les anciens jetons hors flux expiring.
+6. Copier le domaine complet de la boutique test:
+   `ma-boutique-test.myshopify.com`.
+7. Dans GitHub: **Settings > Secrets and variables > Actions**, ajouter:
+   - `SHOPIFY_TEST_DOMAIN`
+   - `SHOPIFY_TEST_TOKEN`
+8. Lancer ou refaire le workflow **DropMaster CI**.
+
+Ne jamais coller le jeton dans le dépôt, dans le README, dans un commit ou dans
+ce chat. Sans ces deux secrets, `tests/test_external_real.py` reste
+explicitement ignoré.
+
+Référence officielle Shopify:
+https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens
+
 ## Ce que fait le Sprint 1
 
 | Module | État | Détail |
